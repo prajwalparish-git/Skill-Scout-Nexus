@@ -134,7 +134,8 @@ def set_student_domain(student_id: str, domain_id: str) -> None:
     """Persist the locked career domain on an existing student row if unset."""
     with tx() as c:
         c.execute(
-            "UPDATE students SET domain_id = ? WHERE id = ? AND (domain_id IS NULL OR domain_id = '')",
+            "UPDATE students SET domain_id = ? "
+            "WHERE id = ? AND (domain_id IS NULL OR domain_id = '')",
             (domain_id, student_id),
         )
 

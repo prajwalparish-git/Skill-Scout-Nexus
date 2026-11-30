@@ -112,8 +112,15 @@ def generate_plan_ics(
         sub_str = ", ".join(subtopics) if isinstance(subtopics, list) else str(subtopics)
 
         event_date = start + timedelta(days=day_num - 1)
-        # Convert 19:00 IST (UTC+05:30) -> 13:30 UTC so mobile & desktop calendars place it in the evening
-        dt_start = datetime(event_date.year, event_date.month, event_date.day, max(0, study_hour_local - 5), 0, tzinfo=UTC) - timedelta(minutes=30)
+        # Convert 19:00 IST (UTC+05:30) -> 13:30 UTC so calendars place it in the evening
+        dt_start = datetime(
+            event_date.year,
+            event_date.month,
+            event_date.day,
+            max(0, study_hour_local - 5),
+            0,
+            tzinfo=UTC,
+        ) - timedelta(minutes=30)
         dt_end = dt_start + timedelta(minutes=dur)
 
         summary = f"Study Day {day_num}: {topic} ({dur} min)"

@@ -344,7 +344,7 @@ class BackgroundPreloader:
         started += self.trigger_quiz_next_batch_preload(
             student_id, role, skills[:PRELOAD_QUIZ_SKILLS]
         )
-        # Warm study library & question bank indexes in the background so Plan & Quiz render instantly
+        # Warm study library & question bank indexes so Plan & Quiz render instantly
         self.submit(
             _key("study_assets", role),
             lambda: preload_study_assets(),

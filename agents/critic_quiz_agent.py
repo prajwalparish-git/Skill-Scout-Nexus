@@ -191,14 +191,14 @@ def _make_synthetic_sample(skill: str, difficulty: str, count: int) -> list[Gene
                 f"{skill} in practice?"
             ),
             options=[
-                f"Applying structured validation, clear documentation, and domain principles in {skill}",
+                f"Applying structured validation, documentation, and domain principles in {skill}",
                 "Skipping verification steps and ignoring documented boundary conditions",
                 "Relying solely on unverified assumptions without cross-checking source data",
                 "Avoiding peer or supervisory review on critical deliverables",
             ],
             correct_index=0,
             explanation=(
-                f"Structured validation and documentation are essential professional standards in {skill}."
+                f"Structured validation and documentation are essential standards in {skill}."
             ),
             bloom_level="understand",
             difficulty=difficulty,
@@ -206,18 +206,21 @@ def _make_synthetic_sample(skill: str, difficulty: str, count: int) -> list[Gene
         ),
         GeneratedMCQ(
             text=(
-                f"When troubleshooting an unexpected discrepancy or failure in {skill}, what is the "
+                f"When troubleshooting an unexpected discrepancy in {skill}, what is the "
                 "most reliable first diagnostic step?"
             ),
             options=[
                 "Change multiple unrelated parameters simultaneously without logging",
-                "Isolate variables systematically and compare observed outcomes against baseline criteria",
+                (
+                    "Isolate variables systematically and compare observed outcomes against "
+                    "baseline criteria"
+                ),
                 "Discard historical records and restart without root-cause analysis",
                 "Assume the discrepancy is transient and promote directly to final sign-off",
             ],
             correct_index=1,
             explanation=(
-                "Systematic variable isolation against baseline criteria reliably identifies root causes."
+                "Systematic variable isolation against baseline criteria identifies root causes."
             ),
             bloom_level="analyze",
             difficulty=difficulty,
@@ -225,7 +228,7 @@ def _make_synthetic_sample(skill: str, difficulty: str, count: int) -> list[Gene
         ),
         GeneratedMCQ(
             text=(
-                f"Why are standardized metrics and auditability prioritized in real-world {skill} workflows?"
+                f"Why are standardized metrics and auditability prioritized in {skill} workflows?"
             ),
             options=[
                 "They eliminate the need for domain expertise completely",
@@ -235,7 +238,7 @@ def _make_synthetic_sample(skill: str, difficulty: str, count: int) -> list[Gene
             ],
             correct_index=2,
             explanation=(
-                "Standardized metrics enable reproducibility, compliance, and objective decision-making."
+                "Standardized metrics enable reproducibility, compliance, and objective decisions."
             ),
             bloom_level="remember",
             difficulty=difficulty,

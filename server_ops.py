@@ -7,7 +7,6 @@ from __future__ import annotations
 import csv
 import io
 import json
-import os
 import platform
 import time
 from dataclasses import asdict
@@ -15,12 +14,12 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from core import ai_router, mailer
 from database import crud
-from piq import db, devices, journey, question_bank, study_library, syllabus
-from piq.config import DATA_DIR, DIFFICULTIES, QUIZ_MAX_PER_TOPIC, settings
+from piq import db, devices, journey, question_bank, services, study_library, syllabus
+from piq.config import DATA_DIR, DIFFICULTIES, settings
 from server_auth import require_ops
 
 router = APIRouter(prefix="/api/ops", tags=["ops"], dependencies=[Depends(require_ops)])
@@ -148,7 +147,9 @@ def overview() -> dict:
             "mock_mode": s.mock_mode,
             "engine": journey.engine_status().line,
             "models": {"large": s.model_large, "small": s.model_small},
-            "mail": "SMTP (prajwalparish@gmail.com)" if mailer.configured() else "local outbox file",
+            "mail": "SMTP (prajwalparish@gmail.com)"
+            if mailer.configured()
+            else "local outbox file",
             "app_url": s.app_url,
             "preload_allowed": s.preload,
             "question_bank": question_bank.size(),
@@ -209,7 +210,8 @@ def user_details(identifier: str) -> dict:
                 **_device(r["user_agent"]),
             }
             for r in c.execute(
-                "SELECT * FROM auth_events WHERE student_id = ? OR username = ? ORDER BY at DESC LIMIT 100",
+                "SELECT * FROM auth_events WHERE student_id = ? OR username = ? "
+                "ORDER BY at DESC LIMIT 100",
                 (sid, uname),
             ).fetchall()
         ]
@@ -229,7 +231,8 @@ def user_details(identifier: str) -> dict:
                 "notes": r["critique_notes"],
             }
             for r in c.execute(
-                "SELECT * FROM quiz_attempts WHERE student_id = ? ORDER BY attempted_at DESC LIMIT 50",
+                "SELECT * FROM quiz_attempts WHERE student_id = ? "
+                "ORDER BY attempted_at DESC LIMIT 50",
                 (sid,),
             ).fetchall()
         ]
@@ -263,7 +266,8 @@ def user_details(identifier: str) -> dict:
                 "skills": r["skills"],
             }
             for r in c.execute(
-                "SELECT id, created_at, target_role, skills FROM student_resumes WHERE student_id = ? ORDER BY id DESC LIMIT 10",
+                "SELECT id, created_at, target_role, skills FROM student_resumes "
+                "WHERE student_id = ? ORDER BY id DESC LIMIT 10",
                 (sid,),
             ).fetchall()
         ]
@@ -421,7 +425,7 @@ async def upload_csv_questions(file: UploadFile = File(...)) -> dict:
     valid_rows = []
     skipped = 0
 
-    for idx, r in enumerate(reader, 1):
+    for _idx, r in enumerate(reader, 1):
         q = (r.get("question") or "").strip()
         oa = (r.get("option_a") or "").strip()
         ob = (r.get("option_b") or "").strip()
@@ -503,7 +507,9 @@ def add_github_repo(body: RepoAdd) -> dict:
     repo_id = repo_name.replace("/", "--").lower()
 
     # Check if duplicate
-    existing = next((r for r in data["repos"] if r["id"] == repo_id or r["repo"] == repo_name), None)
+    existing = next(
+        (r for r in data["repos"] if r["id"] == repo_id or r["repo"] == repo_name), None
+    )
     if existing:
         existing.update(
             {

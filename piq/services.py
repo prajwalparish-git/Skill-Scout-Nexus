@@ -442,7 +442,9 @@ def generate_next_plan(student_id: str, on_event: OnEvent | None = None) -> Week
                         focus_skill=d.topic,
                         estimated_hours=round(d.duration_min / 60, 1),
                         learning_objectives=list(d.subtopics),
-                        resources=[ResourceLink(title=f"Study {d.topic}", url="https://roadmap.sh")],
+                        resources=[
+                            ResourceLink(title=f"Study {d.topic}", url="https://roadmap.sh")
+                        ],
                         micro_tasks=[d.practice_goal],
                     )
                     for d in plan.days
@@ -563,7 +565,7 @@ def instant_quiz(
         raise ServiceError(f"Choose 1 to {QUIZ_MAX_PER_TOPIC} questions.")
     seen: list[str] = []
     if student_id:
-        profile = _require_profile(student_id)
+        _require_profile(student_id)
         if topic not in syllabus.all_topics():
             raise ServiceError(f"{topic} is not in the syllabus.")
         seen = db.asked_questions(student_id, topic)
@@ -1747,7 +1749,9 @@ def resume_projects(student_id: str | None) -> list[dict]:
     ]
 
 
-def _merge_skills_into_profile(student_id: str, new_skills: Sequence[str], *, project_name: str = "") -> None:
+def _merge_skills_into_profile(
+    student_id: str, new_skills: Sequence[str], *, project_name: str = ""
+) -> None:
     """Merge newly acquired skills (from GitHub projects or uploaded certificates) and project title
     into the student's latest profile and recalculate readiness against their target role."""
     s = student_row(student_id)
@@ -1769,7 +1773,10 @@ def _merge_skills_into_profile(student_id: str, new_skills: Sequence[str], *, pr
     all_lower = {sk.lower() for sk in [*merged_skills, *profile.matched_skills]}
     # Also match substrings for compound skills (e.g. "REST API" matching "REST APIs")
     matched = [
-        r for r in req if r.lower() in all_lower or any(r.lower() in sk or sk in r.lower() for sk in all_lower if len(sk) > 2)
+        r
+        for r in req
+        if r.lower() in all_lower
+        or any(r.lower() in sk or sk in r.lower() for sk in all_lower if len(sk) > 2)
     ]
     missing = [r for r in req if r not in matched]
     score = checks.readiness_score(req, matched)
@@ -1813,7 +1820,9 @@ def sync_project_to_profile_and_resume(
             seen_sk.add(t.lower())
     res["skills"] = existing_skills
     bullets = [ln.strip("-*• ").strip() for ln in summary.splitlines() if ln.strip()]
-    projs = [p for p in res.get("projects", []) if p.get("title", "").lower() != name.strip().lower()]
+    projs = [
+        p for p in res.get("projects", []) if p.get("title", "").lower() != name.strip().lower()
+    ]
     projs.append({"title": name.strip(), "tech": ", ".join(tech_list), "bullets": bullets})
     res["projects"] = projs
     ats = resume_builder.evaluate_ats_compatibility(res, latest.target_role)
@@ -1843,7 +1852,9 @@ def format_certificate_line(row: Mapping) -> str:
     return line
 
 
-def extract_certificate_metadata(filename: str, data: bytes, target_role: str = "") -> tuple[str, list[str]]:
+def extract_certificate_metadata(
+    filename: str, data: bytes, target_role: str = ""
+) -> tuple[str, list[str]]:
     """Read text from PDF/DOCX/TXT certificate uploads (safely skipping binary images) and
     suggest skills matching the catalog/role."""
     text = ""
@@ -1858,7 +1869,9 @@ def extract_certificate_metadata(filename: str, data: bytes, target_role: str = 
     for skills in syllabus.role_skills().values():
         pool.update(skills)
     matched = sorted(
-        sk for sk in pool if len(sk) > 1 and re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", haystack)
+        sk
+        for sk in pool
+        if len(sk) > 1 and re.search(rf"(?<!\w){re.escape(sk.lower())}(?!\w)", haystack)
     )
     return text[:4000], matched[:12]
 
@@ -1874,7 +1887,7 @@ def resume_certificates(student_id: str | None) -> list[str]:
 
 
 def sync_certificates_to_resume_and_profile(student_id: str) -> None:
-    """Keep the student's profile skills and latest saved resume synced with uploaded certificates."""
+    """Keep the student's profile skills and latest resume synced with uploaded certificates."""
     certs = db.certificates(student_id)
     cert_skills: list[str] = []
     for c in certs:

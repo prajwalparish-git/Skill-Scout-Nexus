@@ -42,7 +42,7 @@ from core import ai_router, preloader, speech_router
 from core.speech_router import Speech
 from database import crud
 from database.connection import get_manager
-from piq import checks, cohort, db, prefs, services, syllabus
+from piq import cohort, db, prefs, services, syllabus
 from piq.config import CRITIC_QUIZ_SIZES, DIFFICULTIES, settings
 from piq.schemas import AnswerEvaluation, DayPlan, Question, QuizSet, StudentProfile, WeeklyPlan
 from piq.services import MAX_ANSWER_CHARS, SAMPLES_DIR, ServiceError, sample_resumes
@@ -245,7 +245,7 @@ def scan_resume(student_id: str, filename: str, data: bytes, role: str) -> Scan:
         raise ServiceError(str(e)) from e
     if not analysis.raw_text.strip():
         raise ServiceError("No text could be read from that file. Try a PDF with real text.")
-    # Sync scan result into local profile & readiness so Home, Dashboard, Quiz & Plan match immediately.
+    # Sync scan result into local profile & readiness so Home, Dashboard, Quiz & Plan match.
     try:
         existing = db.latest_profile(s.id)
         edu_text = (
@@ -254,9 +254,7 @@ def scan_resume(student_id: str, filename: str, data: bytes, role: str) -> Scan:
             else (existing.education if existing else "Not stated")
         )
         all_skills = list(
-            dict.fromkeys(
-                [*analysis.matched_skills, *(existing.skills if existing else [])]
-            )
+            dict.fromkeys([*analysis.matched_skills, *(existing.skills if existing else [])])
         )
         synced_profile = StudentProfile(
             name=s.name,
@@ -548,7 +546,8 @@ def _sync_roadmap_to_weekly_plan(s: Student, week: int, roadmap: SevenDayRoadmap
             )
         wp = WeeklyPlan(
             week_no=week,
-            rationale=roadmap.summary or f"7-day roadmap targeting {', '.join(roadmap.addressed_gaps[:4])}",
+            rationale=roadmap.summary
+            or f"7-day roadmap targeting {', '.join(roadmap.addressed_gaps[:4])}",
             days=days,
         )
         db.save_plan(s.id, wp)
@@ -910,7 +909,7 @@ _engine_cache: tuple[float, tuple, EngineStatus] | None = None
 
 
 def engine_status() -> EngineStatus:
-    """The sidebar footer, from one cached router check (TTL 8s): keeps rapid exam/quiz clicks fast."""
+    """The sidebar footer, from one cached router check (TTL 8s) for fast exam/quiz clicks."""
     global _engine_cache
     cfg = settings()
     cache_sig = (cfg.mock_mode, cfg.ai_providers, cfg.database_url, cfg.ollama_base_url)

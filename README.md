@@ -24,9 +24,8 @@
   <a href="#features">Features</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#configure-env">Configure .env</a> ·
-  <a href="#running-locally">Running locally</a> ·
   <a href="#working-offline">Working offline</a> ·
-  <a href="#how-it-works">How it works</a> ·
+  <a href="#architecture">Architecture</a> ·
   <a href="#for-developers">For developers</a>
 </p>
 
@@ -36,82 +35,42 @@
 
 ## Overview
 
-Skill Scout Nexus is a placement-readiness coach for students across Engineering, Commerce,
-Law, Management, Healthcare and Government roles. A team of AI agents reads a student's
-resume against the role they want, plans what to study, sets quizzes and runs spoken mock
-interviews. A critic agent checks every generated question and plan before the student sees
-it, and quiz results shape the next week's plan. A university, college or corporate L&D team
-gets an organization admin portal: bulk-create its students from a CSV, follow their progress
-and export placement shortlists.
+Skill Scout Nexus is an adaptive, multi-agent placement-readiness platform across **Engineering, Commerce, Law, Management, Healthcare, and Government** tracks. AI agents evaluate a student's resume against a target role, build a 7-day study roadmap, generate critic-verified quizzes, and conduct written or spoken mock interviews. Universities and corporate L&D teams get an **Organizations Portal** for bulk CSV onboarding, cohort analytics, and placement shortlists.
 
-It runs on a laptop with nothing but Python. With no API keys at all it works in mock mode,
-so every page can be tried offline; add a free Groq or Gemini key for live AI.
+It runs locally in **mock mode** with zero API keys, or with live AI via **Groq**, **Google Gemini**, or **Ollama**.
+
+---
 
 ## Features
 
-**The five-step placement journey**
+### Candidate Journey
 
-| Step | What the student gets |
+| Step | Capability |
 |:---:|---|
-| **1. Onboarding and profile** | A resume (PDF, DOCX or TXT) against a target role: readiness score, skills found and missing, resume fixes. |
-| **2. Resume scan and skill gaps** | The resume read against any role in any stream: required skills named, the gaps, the degree and stream it shows. |
-| **3. 7-day study roadmap** | A day-by-day plan for the gaps with objectives, free resources and micro-tasks to tick off, saved week by week. |
-| **4. Critic-checked quiz** | Questions on one skill, each checked for sound facts, a single right answer and fair options; a verified question bank fills any gap. |
-| **5. Proctored voice assessment** | A spoken scenario question, a spoken or typed answer, a 0-15 rubric score, and flags for terse, off-topic or buzzword answers. |
+| **1. Onboard & Profile** | Match a resume (`PDF`, `DOCX`, `TXT`) against any target role for readiness score, matched/missing skills, and ATS fixes. |
+| **2. ATS Resume Scanner & Builder** | Live ATS scoring, skill/certificate auto-sync, and clean PDF export. |
+| **3. 7-Day Study Roadmap** | Adaptive weekly study plan with free resources, micro-tasks, and `.ics` calendar export. |
+| **4. Critic-Checked Quiz** | Topic quizzes verified by a LangGraph critic loop (`generate → verify → retry`) backed by a 5,300+ question bank. |
+| **5. Proctored Voice & Chat Interview** | Scenario-based interviews scored on a 0–15 rubric with flags for terse, off-topic, or buzzword answers. |
+| **6. Project Space & Results** | Computing project tracking and unified readiness analytics (`30% Resume + 40% Quiz + 30% Interview`). |
 
-**Organizations**
+### Organizations Portal (`/organizations`)
 
-A university, an autonomous institute, a law or commerce college or a corporate L&D team creates
-an organization (the admin confirms their email with a 9-digit code) and opens the **admin
-portal**:
+- **Overview:** Cohort readiness funnel, domain/subdomain breakdown, skill-gap heatmap, and weekly trends.
+- **Bulk Provisioning:** CSV upload with role mapping, welcome emails (9-digit verification code + temporary password), and credential export.
+- **Student 360 & Drives:** Per-student audit trail, PDF progress reports, and recruiter-ready shortlist CSVs.
 
-| Tab | What the admin gets |
-|---|---|
-| **Overview** | Enrolled, active, ready and average-score cards; a readiness funnel; students by tier; performance by main domain or subdomain; a skill-gap heatmap; score spreads and the weekly trend; top performers and who needs attention. |
-| **Provisioning** | A CSV template, an upload preview (Ready, Duplicate, Invalid Email ...) with each student's role mapped from their domain, then **Provision accounts and send welcome emails** in one transaction. Every student gets a readable temporary password and a 9-digit code by email; the admin can also download the credentials once. Quick add for a single student. |
-| **Students** | A searchable directory (domain, subdomain, account status, readiness tier) and a 360 profile per student: progress against the pass marks, skills and plan progress, every quiz with its topics, every voice session with its rubric and flags, a PDF progress report, and the actions: resend credentials, change domain or role, suspend or reactivate. |
-| **Settings and drives** | The organization's profile and pass marks (quiz %, voice score); a placement drive shortlist (CSV) and an executive summary (PDF) for recruiters. |
+### Built-In Resilience
 
-Students of an organization sign in with the email and password they were sent, see their
-organization and assigned domain in the sidebar, start on a profile already built from their
-role's benchmark skills, and are offered a password of their own. An admin only ever sees their
-own organization's students.
+- **Self-healing AI & Speech:** Round-robin key pools with automatic fallback (`Groq → Gemini → Ollama → built-in`).
+- **Offline-first storage:** Local SQLite for instant writes with optional background sync to PostgreSQL / Supabase.
+- **Security:** PBKDF2-SHA256 (600,000 rounds) passwords, `HttpOnly` session cookies, device tracking, rate limiting, and optional `DEV_SECRET`Ops Center (`/ops`).
 
-**More tools:** an adaptive weekly plan that follows quiz scores (and downloads as a calendar
-file for Google Calendar, Outlook or Apple Calendar), a full quiz with its
-step-by-step critic trail, a chat mock interview, an ATS resume builder with PDF export, a
-project space for computing roles, and a personal dashboard.
-
-**Built to keep working**
-
-- **Self-healing AI.** Requests go to Groq first, then Google Gemini, then a local Ollama
-  model, then built-in answers from the question bank. Several API keys can share the load
-  in turn; a key that hits its rate limit rests while the next one answers.
-- **No waiting between steps.** The moment a resume is scanned, the roadmap, the first quiz
-  and the voice questions are written in the background, so each next step opens on a
-  finished result.
-- **Never blocks on the network.** Records are saved to a local SQLite database at once and
-  copied to a cloud PostgreSQL (such as Supabase) in the background, catching up after an
-  outage.
-- **Your own account.** A 9-digit code emailed to you confirms a new account; after that a
-  username or email and a password (PBKDF2-SHA256, 600,000 rounds, salted) sign you in, and the
-  code is asked again only after more than two wrong tries. Five wrong tries lock the account for
-  15 minutes. A sign-in on a new device is emailed to you (browser, OS, IP, approximate location),
-  and **Settings** lists every signed-in device so you can sign any of them out. You stay signed
-  in across a browser refresh, and your scan, roadmap, quizzes and voice scores are where you
-  left them.
-- **Saves AI quota by default.** Preparing the next steps in the background is off for each
-  student until they turn it on in Settings.
-- **One student on one laptop.** With no email and no cloud database set up, the app runs as a
-  single-student copy: one account, and the password alone signs in.
-- **No key prompts, ever.** Keys are read from `.env`; anything missing is skipped quietly
-  (without email settings, codes go to a local outbox file for testing).
-- **Accessible design.** Light and dark themes, readable on a phone and on a projector,
-  self-hosted fonts so it works without internet.
+---
 
 ## Quick start
 
-You need **Git** and any **Python 3.8 or newer** (the setup fetches Python 3.13 if you lack it).
+Requires **Python 3.13** (or 3.8+ with `bootstrap.py`), **Node.js 20+**, and **Git**.
 
 ```bash
 git clone https://github.com/prajwalparish-git/Skill-Scout-Nexus.git
@@ -119,129 +78,52 @@ cd Skill-Scout-Nexus
 python bootstrap.py
 ```
 
-`bootstrap.py` creates `.venv`, installs every dependency, makes `.env` from the template and
-writes a launcher (`run.ps1` on Windows, `run.sh` on macOS and Linux). Then start the app:
-
-| Windows (PowerShell) | macOS / Linux |
-|---|---|
-| `.\run.ps1` | `./run.sh` |
-
-Open http://localhost:8501, sign up and follow the journey. With no keys it runs in mock mode, so every page can be tried offline.
-
-<details>
-<summary>Manual setup instead</summary>
-
-You need **Python 3.13**.
+Or set up manually:
 
 ```bash
+# 1. Python backend
 python -m venv .venv
-```
-
-| Windows (PowerShell) | macOS / Linux |
-|---|---|
-| `.venv\Scripts\Activate.ps1` | `source .venv/bin/activate` |
-
-```bash
+# Windows: .venv\Scripts\Activate.ps1  |  macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-```
+cp .env.example .env   # Windows: copy .env.example .env
 
-| Windows | macOS / Linux |
-|---|---|
-| `copy .env.example .env` | `cp .env.example .env` |
-
-```bash
-cd frontend && npm install && npm run dev
-```
-
-Then open **http://localhost:3000**.
-
-</details>
-
-## Configure .env
-
-Only **Groq and/or Gemini** are needed for cloud AI; everything else is optional and falls back
-on its own.
-
-1. Get a free key from [Groq](https://console.groq.com/keys) or [Google AI Studio](https://aistudio.google.com/apikey) (or both).
-2. Put it in `.env` and turn off mock mode:
-
-```ini
-MOCK_MODE=false
-GROQ_API_KEYS=gsk_your_key            # several keys: gsk_key1,gsk_key2,gsk_key3
-GEMINI_API_KEYS=AIza_your_key         # optional second provider, also comma-separated
-```
-
-| Key | What it does | If left blank |
-|---|---|---|
-| `GROQ_API_KEYS` | The fastest cloud AI, and speech-to-text for spoken answers | Skipped |
-| `GEMINI_API_KEYS` | A second cloud AI | Skipped |
-| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | A local model that works without internet ([ollama.com](https://ollama.com), then `ollama pull llama3.2:3b`) | Skipped |
-| `GEMINI_TTS_MODEL`, `GEMINI_TTS_FALLBACK_MODEL` | Gemini speaks the interview questions with the Gemini key (the ElevenLabs alternative) | The PC's own voice, then the browser's |
-| `ELEVENLABS_API_KEY` | ElevenLabs speaks the interview questions instead (optional) | Gemini TTS, then the PC's own voice, then the browser's |
-| `LOCAL_STT_MODEL` | Transcribes spoken answers on this machine with no internet (see [Working offline](#working-offline)) | Groq or Gemini transcribe them online; otherwise the student types |
-| `SUPABASE_DB_URL` | A cloud copy of all records (organizations, students and their results), kept in step in the background | Records stay on this machine |
-| `SMTP_EMAIL`, `SMTP_APP_PASSWORD` | Emails the 9-digit codes and an organization's welcome emails (Gmail with an App Password) | Codes and credentials go to `data/.mail_outbox.log` on this machine |
-
-The model names in `.env.example` are current (model IDs live only in `.env`, never in code);
-every option is explained in that file. Never commit `.env`.
-
-## Running locally
-
-The entire application runs as a unified Next.js 16 web application on **http://localhost:3000**, with all features migrated into a single server.
-
-```bash
+# 2. Next.js 16 frontend (auto-bridges FastAPI on port 8000)
 cd frontend
-npm install        # first run only
+npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** to access the complete platform:
-- **Candidate Hub**: Dashboard, ATS Resume Scanner, Resume Builder, Multi-Topic & Critic Quizzes, Mock Interview (Written & Spoken Voice), 7-Day Roadmap, Project Space, and Assessment Results.
-- **For Organizations**: Institutional cohort analytics, bulk CSV enrollment, student performance audits, and drive shortlisting (`/organizations`).
-- **Documentation**: Comprehensive developer, organization, and student guides with interactive sidebar navigation (`/docs`).
-
-Next.js automatically manages the internal Python FastAPI service bridge via `frontend/lib/python-bridge.ts`. Alternatively, the backend API can be launched independently:
-
-| Windows (PowerShell) | macOS / Linux |
-|---|---|
-| `.venv\Scripts\python -m uvicorn server:app --port 8000` | `.venv/bin/python -m uvicorn server:app --port 8000` |
-
-The API only returns a student's records to that student's own signed-in session, and sign-in requests are rate-limited per address.
-
-<details>
-<summary><b>Optional: check your Groq models before a demo</b></summary>
-
-<br>
+Open **http://localhost:3000** (`npm run dev` launches the unified Next.js 16 app and manages the FastAPI backend bridge via `frontend/lib/python-bridge.ts`). To run the API server independently:
 
 ```bash
-python -m scripts.check_models
+uvicorn server:app --host 127.0.0.1 --port 8000
 ```
 
-It confirms the configured models are still served, answer in JSON and have quota left.
+---
 
-</details>
+## Configure .env
+
+By default `MOCK_MODE=true` runs everything offline. For live AI, set `MOCK_MODE=false` and add a free key from [Groq](https://console.groq.com/keys) or [Google AI Studio](https://aistudio.google.com/apikey):
+
+```ini
+MOCK_MODE=false
+GROQ_API_KEYS=gsk_your_key
+GEMINI_API_KEYS=AIza_your_key
+```
+
+| Variable | Purpose | Fallback if unset |
+|---|---|---|
+| `GROQ_API_KEYS` | Primary cloud LLM & Whisper STT (comma-separated pool) | Skipped |
+| `GEMINI_API_KEYS` | Secondary cloud LLM & Gemini TTS | Skipped |
+| `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Local LLM (`ollama pull llama3.2:3b`) | Skipped |
+| `ELEVENLABS_API_KEY` | Voice synthesis | Gemini TTS → `pyttsx3` → Browser Speech |
+| `LOCAL_STT_MODEL` | Offline speech-to-text (`faster-whisper`) | Cloud STT → Typed input |
+| `SUPABASE_DB_URL` / `DATABASE_URL` | Background PostgreSQL telemetry sync | Local SQLite only |
+| `SMTP_EMAIL`, `SMTP_APP_PASSWORD` | Verification codes & org welcome emails | Written to `data/.mail_outbox.log` |
+
+---
 
 ## Working offline
-
-Nothing has to be switched: each tier is skipped on its own when it has no key or no network.
-
-| Part | Order |
-|---|---|
-| AI text | Groq → Gemini → Ollama (local model) → built-in answers from `data/` |
-| Voice out | ElevenLabs → Gemini TTS → the PC's own voice (pyttsx3) → the browser's voice |
-| Voice in | Groq Whisper → Gemini → faster-whisper (local) → the student types |
-
-For the local tiers, once, while online:
-
-```bash
-pip install -r requirements-offline.txt    # pyttsx3 and faster-whisper (optional)
-ollama pull llama3.2:3b                    # after installing Ollama from ollama.com
-python -m scripts.offline_setup            # downloads the speech model, then says what is ready
-```
-
-Set `OLLAMA_MODEL` and `LOCAL_STT_MODEL` in `.env` to the models you pulled.
-
-## How it works
 
 <div align="center">
   <picture>
@@ -250,141 +132,109 @@ Set `OLLAMA_MODEL` and `LOCAL_STT_MODEL` in `.env` to the models you pulled.
   </picture>
 </div>
 
+| Tier | Fallback Order |
+|---|---|
+| **AI Text** | Groq → Gemini → Ollama (local) → Built-in `data/` responses |
+| **Voice Out** | ElevenLabs → Gemini TTS → `pyttsx3` (local) → Browser Web Speech |
+| **Voice In** | Groq Whisper → Gemini → `faster-whisper` (local) → Typed input |
+
+Optional local voice/STT setup:
+
+```bash
+pip install -r requirements-offline.txt
+ollama pull llama3.2:3b
+python -m scripts.offline_setup
+```
+
+---
+
+## Architecture
+
 ```mermaid
 flowchart LR
-    subgraph UI["Streamlit app"]
-        V["views/<br/>one file per page"]
+    subgraph UI["Next.js 16 App (frontend/)"]
+        F["App Router Pages<br/>Candidate · Org · Docs · Ops"]
     end
-    subgraph Core["Application core (piq/)"]
-        S["services · journey"]
-        G["critic loop<br/>generate → verify → retry"]
-        L["llm<br/>validation · repair"]
+    subgraph API["FastAPI Layer (server*.py)"]
+        S["server · server_auth<br/>server_org · server_features · server_ops"]
+    end
+    subgraph Core["Application Core (piq/)"]
+        P["services · journey"]
+        G["LangGraph critic loop<br/>generate → verify → retry"]
+        L["llm<br/>Pydantic validation · repair"]
     end
     subgraph Agents["agents/"]
         A["resume parser · planner<br/>critic quiz · voice · rubric"]
     end
     subgraph Routers["core/"]
-        R["AI router<br/>Groq → Gemini → Ollama → built-in"]
-        SP["speech router<br/>ElevenLabs → Gemini TTS → local voice → browser"]
-        PL["preloader<br/>next steps in the background"]
+        R["AI router (Groq → Gemini → Ollama → built-in)"]
+        SP["Speech router (ElevenLabs → Gemini → local → browser)"]
+        PL["Preloader (background next steps)"]
     end
     subgraph Data["Storage"]
         DB[("SQLite<br/>app data")]
-        T[("SQLite + Supabase<br/>telemetry")]
+        T[("SQLite + PostgreSQL<br/>telemetry")]
     end
-    V --> S
-    S --> A
-    S --> PL --> A
-    S --> G --> L --> R
+    F --> S --> P
+    P --> A
+    P --> PL --> A
+    P --> G --> L --> R
     A --> L
     A --> SP
-    S --> DB
-    S --> T
+    P --> DB
+    P --> T
 ```
 
-| Layer | Built with |
+| Layer | Stack |
 |---|---|
-| Interface | Next.js 16 (React 18, Tailwind CSS, Motion) over FastAPI |
-| Agents | LangGraph generate → verify → retry loop; every AI answer is a validated Pydantic model |
-| AI | Groq and Google Gemini (round-robin key pools), local Ollama, built-in answers |
-| Voice | ElevenLabs, Gemini TTS, the PC's own voice or the browser's Web Speech API; Whisper on Groq, Gemini or faster-whisper (offline) for transcription. `python -m scripts.offline_setup` checks the no-internet setup |
-| Storage | SQLite for the app; telemetry on local SQLite with a background copy to Supabase PostgreSQL |
+| **Frontend** | Next.js 16 (App Router, React 18, Tailwind CSS, Motion, Lucide Icons) |
+| **Backend** | FastAPI + Uvicorn, Pydantic v2 |
+| **Agents** | LangGraph (`generate → verify → retry` critic loop) |
+| **Storage** | SQLite (primary) + optional PostgreSQL / Supabase telemetry sync |
+
+---
 
 ## For developers
 
 ```
-frontend/           Next.js 16 unified web application (single-server runtime)
-server.py           FastAPI service layer over piq.services
-server_auth.py      Sign-in: sessions in HttpOnly cookies, codes, devices, rate limits
+frontend/           Next.js 16 web application & API proxy bridge
+server.py           FastAPI entrypoint over piq.services
+server_auth.py      HttpOnly cookie auth, 9-digit codes, device tracking, rate limits
 server_org.py       Organization admin portal & cohort analytics
 server_features.py  Scanner, Roadmap, Projects, Proctoring & Results endpoints
-server_ops.py       The operations view (read-only), opened only with DEV_SECRET
-piq/                Application core: services, journey, accounts, organizations, LLM gateway
-agents/             The journey's agents: resume parser, planner, critic quiz, voice, rubric
-core/               Self-healing routers: AI, speech, transcription, preloader, mail, auth
-database/           Telemetry: local SQLite with a background copy to PostgreSQL
-data/               Catalog, role skills, degrees, interview tracks, question bank, samples
-scripts/            Seeding, model checks, offline setup, CI checks and dev tools
-evaluation/         The frozen baseline-vs-agents evaluation and its report
-views/              Legacy Streamlit reference (untracked)
+server_ops.py       Developer Ops Center (DEV_SECRET protected)
+piq/                Core domain logic: services, journey, accounts, orgs, LLM gateway
+agents/             LangGraph agents: resume, planner, critic quiz, voice, rubric
+core/               Routers: AI, speech, transcription, preloader, mail, proctoring
+database/           Telemetry persistence (SQLite + optional PostgreSQL)
+data/               Catalog, role skills, degrees, interview tracks, MCQ bank
+scripts/            Seeding, model checks, offline setup, CI verification
+e2e/                End-to-end & unit test harness
 ```
 
-Before opening a pull request, run what CI runs:
+Run CI checks locally before opening a PR:
 
 ```bash
 ruff format --check .
 ruff check .
-python -m scripts.ci_check         # modules compile, datasets agree, the API answers, pages render
-cd frontend && npm run typecheck && npm run build   # if you changed the front end
+python -m scripts.ci_check
+cd frontend && npm run typecheck && npm run build
 ```
 
-Conventions: views call `piq` (never `agents`, `core` or `database` directly), all SQL lives in
-`piq/db.py`, constants in `piq/config.py`, prompts in `piq/prompts.py`, every AI answer is a
-validated Pydantic model, and a new dependency needs a pinned version and a one-line reason in
-`requirements.txt`. Commits follow Conventional Commits (`feat(scope): ...`, `fix(scope): ...`).
-
-## Privacy and legal
-
-Skill Scout Nexus is a free, non-commercial, open-source academic college mini-project, provided
-as is for educational and career-readiness purposes. Whoever runs a copy holds its data. The web
-front end has a Privacy Policy, Terms of use and Cookies Policy (`/privacy`, `/terms`, `/cookies`),
-asks for consent before optional browser storage, and loads no third-party scripts, fonts or embeds.
-A student deletes their account and all of its history from the Onboard page (**Delete my
-account**).
-
-## Open Source Credits & Asset Licenses
-
-Only original project artwork, open-licensed fonts and icons, and open-source libraries are used.
-
-| Asset or library | Licence |
-|---|---|
-| Brand mark, wordmark (`static/brand/`) and README illustrations (`.github/assets/`) | Original artwork made for this project |
-| Bricolage Grotesque, Atkinson Hyperlegible Next, JetBrains Mono (`static/fonts/`, `frontend/app/fonts/`) | SIL Open Font License 1.1, `OFL.txt` beside each font |
-| Lucide icons (`lucide-react`) | ISC |
-| GitHub mark | Used only to link to the repository, per GitHub's logo guidelines |
-| Next.js, React, Motion, Lenis, Tailwind CSS, clsx, tailwind-merge | MIT |
-| Streamlit, Groq SDK | Apache-2.0 |
-| FastAPI, LangGraph, Pydantic, SQLAlchemy, python-docx | MIT |
-| pandas, Altair, pypdf, python-dotenv, httpx, Uvicorn | BSD-3-Clause |
-| fpdf2 | LGPL-3.0-or-later (used as an unmodified library) |
-| psycopg (optional PostgreSQL driver) | LGPL-3.0 (used as an unmodified library) |
-
-The study library on the plan page links to books and repositories that belong to their authors;
-nothing from them is copied into the app.
+---
 
 ## Deployment
 
-The Next.js front end and the FastAPI backend deploy separately. Copy `.env.production.example`
-and fill it in; it documents every variable below.
+- **Backend (`server.py`):** Deploy via `render.yaml` (Docker, health check at `/api/health`). Set `AUTH_PEPPER`, `APP_URL`, and `GROQ_API_KEYS` / `GEMINI_API_KEYS`.
+- **Frontend (`frontend/`):** Deploy to Vercel with Root Directory set to `frontend` and `API_ORIGIN` pointing to your Render backend URL.
 
-**Backend (`server.py`) → [Render](https://render.com):**
+---
 
-1. Push this repo to GitHub, then in Render: **New → Blueprint**, pick the repo. `render.yaml`
-   at the root defines a free-tier demo service (Docker, a health check on `/api/health`).
-2. Set `AUTH_PEPPER`, `APP_URL`, `GROQ_API_KEYS` and/or `GEMINI_API_KEYS` in the service's
-   **Environment** tab. Optionally set `DATABASE_URL` (or `SUPABASE_DB_URL`) to a hosted
-   Postgres database: it receives a background copy of the telemetry.
+## Privacy, Legal & Licenses
 
-   Accounts and sessions live in the service's own SQLite file (never copied to the cloud
-   database). On the free plan that file sits on the container's own storage, which Render wipes
-   on every deploy, restart and idle spin-down, so a free demo starts empty each time. To keep
-   accounts, switch to a paid instance type and uncomment the `disk:` block and the two `/data`
-   paths in `render.yaml` (Render refuses a disk on the free plan).
-3. Note the deployed URL (`https://<service>.onrender.com`).
-
-**Frontend (`frontend/`) → [Vercel](https://vercel.com):**
-
-1. **New Project**, pick this repo, set **Root Directory** to `frontend`.
-2. Add the environment variable `API_ORIGIN` = the Render URL from above (no trailing slash) in
-   **Settings → Environment Variables**, then deploy. Vercel forwards `/api/*` to it, so there is
-   no CORS setup.
-3. Back on Render, set `APP_URL` to the resulting `https://<project>.vercel.app` URL (the
-   buttons in emails point there).
-
-Local Docker build, to sanity-check the image before pushing: `docker build -t ssn-api . &&
-docker run -p 8000:8000 --env-file .env ssn-api`.
+Skill Scout Nexus is a free, non-commercial, open-source academic project (`/privacy`, `/terms`, `/cookies`). All original artwork (`.github/assets/`), self-hosted OFL 1.1 fonts, and MIT/BSD/Apache-2.0/LGPL dependencies are used per their respective licenses.
 
 <div align="center">
 <br>
-<sub>Built with Next.js, FastAPI, LangGraph and Pydantic · runs offline in mock mode · <a href="https://github.com/prajwalparish-git/Skill-Scout-Nexus">github.com/prajwalparish-git/Skill-Scout-Nexus</a></sub>
+<sub>Built with Next.js 16, FastAPI, LangGraph & Pydantic · <a href="https://github.com/prajwalparish-git/Skill-Scout-Nexus">github.com/prajwalparish-git/Skill-Scout-Nexus</a></sub>
 </div>

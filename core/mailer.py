@@ -461,9 +461,7 @@ def weekly_plan_message(
     start = date.today()
 
     subject = f"Your Week {week_no} Study Plan & Calendar Invite ({target_role}) — {APP_NAME}"
-    notice = (
-        f"You received this email because you generated Week {week_no} of your study plan on {APP_NAME}."
-    )
+    notice = f"You received this email because you generated Week {week_no} of your study plan on {APP_NAME}."
 
     text_days = []
     html_rows = []
@@ -494,7 +492,7 @@ def weekly_plan_message(
             f'<div style="margin:4px 0;font:13px {_FONT};color:#4A5C5E"><strong>Subtopics:</strong> {_esc(sub_str)}</div>'
             f'<div style="margin:4px 0 8px;font:13px {_FONT};color:#26393C"><strong>Goal:</strong> {_esc(goal)}</div>'
             f'<a class="lk" href="{_esc(gcal_url)}" style="font:600 13px {_FONT};color:{BRAND_COLOR};text-decoration:none">'
-            '+ Add Day to Google Calendar &rarr;</a>'
+            "+ Add Day to Google Calendar &rarr;</a>"
             "</td></tr>"
         )
 
@@ -513,7 +511,7 @@ def weekly_plan_message(
     body = (
         f'<p style="margin:0 0 12px">Hello {_esc(name)},</p>'
         f'<p style="margin:0 0 14px">Your personalized <strong>Week {week_no} Study Plan</strong> for '
-        f'<strong>{_esc(target_role)}</strong> has been generated.</p>'
+        f"<strong>{_esc(target_role)}</strong> has been generated.</p>"
         f'<div class="note" style="background:#F1F5F5;border-radius:10px;padding:12px 14px;margin:0 0 18px;'
         f'font:14px/1.5 {_FONT}"><strong>Why this plan:</strong> {_esc(rationale)}</div>'
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '

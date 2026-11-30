@@ -2,17 +2,19 @@
 
 Covers:
 - Onboarding & Resume Scanner (`/api/onboard/analyze`, `/api/scanner/*`)
-- Resume Hub extras (`/api/resume/github-import`, `/api/resume/advice/*`, `/api/resume/versions/*`, `/api/certificates/*`)
+- Resume Hub extras (`/api/resume/github-import`, `/api/resume/advice/*`,
+  `/api/resume/versions/*`, `/api/certificates/*`)
 - Project Space (`/api/projects/*`)
 - Plan Email & 7-Day Roadmap (`/api/plan/*/email`, `/api/roadmap/*`)
 - Multi-Topic Quiz, Critic Quiz & Proctor Breach (`/api/quiz/*`, `/api/proctor/breach`)
-- Written Interview Skip & Hands-Free Voice Interview (`/api/interview/skip`, `/api/interview/voice/*`)
+- Written Interview Skip & Voice Interview (`/api/interview/skip`, `/api/interview/voice/*`)
 - Detailed Results & Scorecard (`/api/results/*`)
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import secrets
 import threading
@@ -181,9 +183,7 @@ def _serialize_speech(speech: speech_router.Speech) -> dict[str, Any]:
         "source": speech.source,
         "mime_type": speech.mime_type,
         "trigger_browser_speech": speech.trigger_browser_speech,
-        "audio_base64": (
-            base64.b64encode(speech.audio).decode("ascii") if speech.audio else None
-        ),
+        "audio_base64": (base64.b64encode(speech.audio).decode("ascii") if speech.audio else None),
     }
 
 
@@ -323,7 +323,8 @@ def resume_github_import(body: GitHubImportRequest, request: Request) -> dict[st
     readme = gh.fetch_readme(body.url)
     if readme is None:
         raise ServiceError(
-            "Could not fetch the README. Make sure the repository is public and has a README.md at the root."
+            "Could not fetch the README. Make sure the repository is public and has a "
+            "README.md at the root."
         )
     role_kws: list[str] | None = None
     if sid:
@@ -546,9 +547,7 @@ class CertificatePatch(BaseModel):
 
 
 @router.patch("/certificates/{candidate_id}/{cert_id}", dependencies=[Depends(owner)])
-def update_certificate(
-    candidate_id: str, cert_id: int, body: CertificatePatch
-) -> dict[str, Any]:
+def update_certificate(candidate_id: str, cert_id: int, body: CertificatePatch) -> dict[str, Any]:
     existing = next(
         (c for c in services.list_certificates(candidate_id) if c["id"] == cert_id), None
     )
@@ -875,7 +874,9 @@ def submit_quiz_run(body: QuizRunSubmitRequest, request: Request) -> dict[str, A
                 domain=me.domain,
                 score=result.correct,
                 total_questions=max(1, result.total),
-                critique_notes="[TEST TERMINATED: Force-submitted due to 3 strikes / PROCTOR_BREACH]",
+                critique_notes=(
+                    "[TEST TERMINATED: Force-submitted due to 3 strikes / PROCTOR_BREACH]"
+                ),
                 proctor_flags=flags,
             )
         except Exception:
@@ -1386,7 +1387,11 @@ def _load_interview_sessions(student_id: str) -> list[dict[str, Any]]:
     sessions: list[dict[str, Any]] = []
     for session_id_val, turns in grouped.items():
         itype = str(turns[0]["interview_type"])
-        mode = "Voice Mock Interview" if itype.lower().startswith("voice") else "Written Mock Interview"
+        mode = (
+            "Voice Mock Interview"
+            if itype.lower().startswith("voice")
+            else "Written Mock Interview"
+        )
         started_at = turns[0]["created_at"]
         ended_at = turns[-1]["created_at"]
         avg_overall = round(sum(float(t["overall"]) for t in turns) / len(turns), 2)
@@ -1394,10 +1399,8 @@ def _load_interview_sessions(student_id: str) -> list[dict[str, Any]]:
         criterion_totals: dict[str, list[float]] = defaultdict(list)
         for t in turns:
             for k, v in t["scores"].items():
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     criterion_totals[str(k)].append(float(v))
-                except (ValueError, TypeError):
-                    pass
         criterion_avgs = {
             k: round(sum(vals) / len(vals), 2) for k, vals in criterion_totals.items() if vals
         }
@@ -1514,9 +1517,7 @@ def get_results(candidate_id: str) -> dict[str, Any]:
                 "weakness_pct": round(m.weakness * 100, 1),
                 "trend": m.trend,
                 "next_difficulty": next_diff,
-                "recommended_books": [
-                    b if isinstance(b, dict) else asdict(b) for b in books[:2]
-                ],
+                "recommended_books": [b if isinstance(b, dict) else asdict(b) for b in books[:2]],
             }
         )
 

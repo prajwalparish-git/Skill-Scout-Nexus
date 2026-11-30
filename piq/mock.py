@@ -144,10 +144,7 @@ def _interviewer(ctx: dict) -> dict:
                     "is_final": final,
                 }
     if ctx.get("focus") and ctx["interview_type"] not in _INTERVIEW_BANK:
-        bank = [
-            t.format(track=ctx["interview_type"], focus=ctx["focus"])
-            for t in _TRACK_TEMPLATES
-        ]
+        bank = [t.format(track=ctx["interview_type"], focus=ctx["focus"]) for t in _TRACK_TEMPLATES]
     else:
         bank = _INTERVIEW_BANK.get(ctx["interview_type"])
         if bank and ctx["interview_type"] == "Technical":

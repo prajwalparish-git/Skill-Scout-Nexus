@@ -25,7 +25,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CODE = ("agents", "core", "database", "piq", "views", "scripts", "evaluation")
+CODE = ("agents", "core", "database", "piq", "scripts", "evaluation")
 BANK_COLUMNS = {
     "topic",
     "difficulty",
@@ -49,8 +49,19 @@ def compile_all() -> None:
     print("Compile")
     for name in CODE:
         check(bool(compileall.compile_dir(ROOT / name, quiet=1)), f"{name}/ compiles")
-    for name in ("app.py", "server.py", "server_auth.py", "server_ops.py", "bootstrap.py"):
-        check(bool(compileall.compile_file(ROOT / name, quiet=1)), f"{name} compiles")
+    for name in (
+        "server.py",
+        "server_auth.py",
+        "server_features.py",
+        "server_ops.py",
+        "server_org.py",
+        "bootstrap.py",
+    ):
+        target = ROOT / name
+        check(
+            target.is_file() and bool(compileall.compile_file(target, quiet=1)),
+            f"{name} compiles",
+        )
 
 
 def datasets() -> None:
@@ -176,39 +187,55 @@ def api() -> None:
 
 
 def pages() -> None:
-    print("Pages (headless, mock mode)")
-    from streamlit.testing.v1 import AppTest
-
+    print("Pages & Seed (Next.js 16 routes, mock mode)")
     from piq import db, services
     from scripts import seed, seed_cohort
-    from scripts.pages import PAGES, STUDENT_ONLY
 
     db.init_db()
     seed.main()
-    demo = next(s["id"] for s in services.list_students() if s["username"] == seed.USERNAME)
-    for student in (None, demo):
-        for page in PAGES:
-            if student is None and page.slug in STUDENT_ONLY:
-                continue
-            at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
-            if student:
-                at.session_state["student_id"] = student
-            at.switch_page(page.path)
-            at.run()
-            errors = [str(e.value)[:200] for e in at.exception]
-            label = f"{page.title} ({'demo student' if student else 'no student'})"
-            check(not errors, label + (f": {errors[0]}" if errors else ""))
-
-    # The organization admin portal, signed in to the fictional demo organization.
+    demo = next(
+        (s["id"] for s in services.list_students() if s["username"] == seed.USERNAME),
+        None,
+    )
+    check(demo is not None, "demo student seeded")
     org_id = seed_cohort.ensure_org()
-    for path in ("views/org_admin.py", "views/faculty.py"):  # the old address redirects
-        at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=90)
-        at.session_state["admin_org_id"] = org_id
-        at.switch_page(path)
-        at.run()
-        errors = [str(e.value)[:200] for e in at.exception]
-        ok = not errors and any("Overview" in t.label for t in at.tabs)
-        check(ok, f"{path} (demo organization admin)" + (f": {errors[0]}" if errors else ""))
+    check(bool(org_id), "demo organization seeded")
+
+    app_dir = ROOT / "frontend" / "app"
+    expected_routes = (
+        "page.tsx",
+        "dashboard/page.tsx",
+        "scanner/page.tsx",
+        "roadmap/page.tsx",
+        "quiz/page.tsx",
+        "critic-quiz/page.tsx",
+        "interview/page.tsx",
+        "voice-interview/page.tsx",
+        "resume-builder/page.tsx",
+        "projects/page.tsx",
+        "results/page.tsx",
+        "plan/page.tsx",
+        "onboard/page.tsx",
+        "settings/page.tsx",
+        "organizations/page.tsx",
+        "ops/page.tsx",
+        "login/page.tsx",
+        "docs/page.tsx",
+        "privacy/page.tsx",
+        "terms/page.tsx",
+        "cookies/page.tsx",
+        "faculty/page.tsx",
+    )
+    missing_routes = [r for r in expected_routes if not (app_dir / r).is_file()]
+    check(
+        not missing_routes,
+        f"Next.js routes present ({len(expected_routes)} routes){missing_routes[:3] or ''}",
+    )
+
+    assets_dir = ROOT / ".github" / "assets"
+    expected_assets = ("hero-dark.svg", "hero-light.svg", "layer3-dark.svg", "layer3-light.svg")
+    missing_assets = [a for a in expected_assets if not (assets_dir / a).is_file()]
+    check(not missing_assets, f"README SVG assets present{missing_assets[:3] or ''}")
 
 
 def main() -> int:
