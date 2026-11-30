@@ -138,8 +138,7 @@ def _load_bank_fallback_questions(
                     else:
                         domain_rows.append(row)
                 elif target_domain_id and (
-                    r_domain == target_domain_id
-                    or (target_stream and r_stream == target_stream)
+                    r_domain == target_domain_id or (target_stream and r_stream == target_stream)
                 ):
                     domain_rows.append(row)
                 elif r_diff == difficulty.lower():
