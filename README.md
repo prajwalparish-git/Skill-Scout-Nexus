@@ -10,7 +10,7 @@
 <p>
   <a href="https://github.com/prajwalparish-git/Skill-Scout-Nexus/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/prajwalparish-git/Skill-Scout-Nexus/actions/workflows/ci.yml/badge.svg?branch=main"></a>
   <img alt="Python 3.13" src="https://img.shields.io/badge/python-3.13-278C93?logo=python&logoColor=white">
-  <img alt="Streamlit 1.66" src="https://img.shields.io/badge/streamlit-1.66-278C93?logo=streamlit&logoColor=white">
+  <img alt="Next.js 16" src="https://img.shields.io/badge/next.js-16-black?logo=nextdotjs&logoColor=white">
   <img alt="LangGraph" src="https://img.shields.io/badge/agents-LangGraph-278C93">
   <img alt="Works offline" src="https://img.shields.io/badge/works-offline-1B6F36">
 </p>
@@ -150,8 +150,10 @@ pip install -r requirements.txt
 | `copy .env.example .env` | `cp .env.example .env` |
 
 ```bash
-streamlit run app.py
+cd frontend && npm install && npm run dev
 ```
+
+Then open **http://localhost:3000**.
 
 </details>
 
@@ -185,33 +187,7 @@ every option is explained in that file. Never commit `.env`.
 
 ## Running locally
 
-There are two front ends over the same services and the same `.env`: the Streamlit app (full
-product, including organization admin) and a Next.js web app (the animated marketing site, a
-redesigned dashboard, quiz, mock interview, study plan and resume builder).
-
-### Streamlit app
-
-```bash
-streamlit run app.py
-```
-
-Then open **http://localhost:8501**.
-
-Create an account (a 9-digit code confirms your email). For organizations, create one under
-**Organization admin access**.
-
-### Next.js web app
-
-The API (step 1) and the Next.js dev server (step 2) each run in their own terminal, both from
-the repo root created by [Quick start](#quick-start):
-
-**1. Start the API**, reading the same `.env` as the Streamlit app:
-
-| Windows (PowerShell) | macOS / Linux |
-|---|---|
-| `.venv\Scripts\python -m uvicorn server:app --port 8000` | `.venv/bin/python -m uvicorn server:app --port 8000` |
-
-**2. Start the front end** (first run only: `npm install` once inside `frontend/`):
+The entire application runs as a unified Next.js 16 web application on **http://localhost:3000**, with all features migrated into a single server.
 
 ```bash
 cd frontend
@@ -219,14 +195,18 @@ npm install        # first run only
 npm run dev
 ```
 
-Open **http://localhost:3000** and create an account (a password, then a 9-digit code emailed to
-you). The same accounts work in the Streamlit app at `:8501`, which also has the organization
-admin portal. The browser only calls the site's own `/api/*`; the Next.js server forwards it to the
-API, so the session cookie is first-party. If the API runs elsewhere, set `API_ORIGIN` in
-`frontend/.env.local`.
+Open **http://localhost:3000** to access the complete platform:
+- **Candidate Hub**: Dashboard, ATS Resume Scanner, Resume Builder, Multi-Topic & Critic Quizzes, Mock Interview (Written & Spoken Voice), 7-Day Roadmap, Project Space, and Assessment Results.
+- **For Organizations**: Institutional cohort analytics, bulk CSV enrollment, student performance audits, and drive shortlisting (`/organizations`).
+- **Documentation**: Comprehensive developer, organization, and student guides with interactive sidebar navigation (`/docs`).
 
-The API only returns a student's records to that student's own signed-in session, and sign-in
-requests are rate-limited per address.
+Next.js automatically manages the internal Python FastAPI service bridge via `frontend/lib/python-bridge.ts`. Alternatively, the backend API can be launched independently:
+
+| Windows (PowerShell) | macOS / Linux |
+|---|---|
+| `.venv\Scripts\python -m uvicorn server:app --port 8000` | `.venv/bin/python -m uvicorn server:app --port 8000` |
+
+The API only returns a student's records to that student's own signed-in session, and sign-in requests are rate-limited per address.
 
 <details>
 <summary><b>Optional: check your Groq models before a demo</b></summary>
@@ -304,7 +284,7 @@ flowchart LR
 
 | Layer | Built with |
 |---|---|
-| Interface | Streamlit 1.66 with Altair charts; Next.js 16 (React 18, Tailwind) over FastAPI |
+| Interface | Next.js 16 (React 18, Tailwind CSS, Motion) over FastAPI |
 | Agents | LangGraph generate → verify → retry loop; every AI answer is a validated Pydantic model |
 | AI | Groq and Google Gemini (round-robin key pools), local Ollama, built-in answers |
 | Voice | ElevenLabs, Gemini TTS, the PC's own voice or the browser's Web Speech API; Whisper on Groq, Gemini or faster-whisper (offline) for transcription. `python -m scripts.offline_setup` checks the no-internet setup |
@@ -313,20 +293,20 @@ flowchart LR
 ## For developers
 
 ```
-app.py              Streamlit entry point: settings check, session gate, navigation
-server.py           FastAPI over the same services, for the Next.js front end (JSON errors)
-server_auth.py      Its sign-in: sessions in HttpOnly cookies, codes, devices, rate limits
+frontend/           Next.js 16 unified web application (single-server runtime)
+server.py           FastAPI service layer over piq.services
+server_auth.py      Sign-in: sessions in HttpOnly cookies, codes, devices, rate limits
+server_org.py       Organization admin portal & cohort analytics
+server_features.py  Scanner, Roadmap, Projects, Proctoring & Results endpoints
 server_ops.py       The operations view (read-only), opened only with DEV_SECRET
-views/              One file per page; thin, no business logic
-piq/                Application core: services, journey, accounts, organizations, LLM gateway,
-                    prompts, checks, formatting and charts (only piq/ui.py imports Streamlit)
+piq/                Application core: services, journey, accounts, organizations, LLM gateway
 agents/             The journey's agents: resume parser, planner, critic quiz, voice, rubric
 core/               Self-healing routers: AI, speech, transcription, preloader, mail, auth
 database/           Telemetry: local SQLite with a background copy to PostgreSQL
 data/               Catalog, role skills, degrees, interview tracks, question bank, samples
 scripts/            Seeding, model checks, offline setup, CI checks and dev tools
 evaluation/         The frozen baseline-vs-agents evaluation and its report
-frontend/           Next.js 16 web app (the student front door)
+views/              Legacy Streamlit reference (untracked)
 ```
 
 Before opening a pull request, run what CI runs:
@@ -406,5 +386,5 @@ docker run -p 8000:8000 --env-file .env ssn-api`.
 
 <div align="center">
 <br>
-<sub>Built with Streamlit, LangGraph and Pydantic · runs offline in mock mode · <a href="https://github.com/prajwalparish-git/Skill-Scout-Nexus">github.com/prajwalparish-git/Skill-Scout-Nexus</a></sub>
+<sub>Built with Next.js, FastAPI, LangGraph and Pydantic · runs offline in mock mode · <a href="https://github.com/prajwalparish-git/Skill-Scout-Nexus">github.com/prajwalparish-git/Skill-Scout-Nexus</a></sub>
 </div>

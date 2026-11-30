@@ -25,13 +25,14 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from piq import accounts, db, devices, prefs, services
+from piq import accounts, db, devices, orgs, prefs, services
 from piq.config import CODE_AFTER_FAILURES, DEVICE_COOKIE_TTL_S, SESSION_TTL_S, settings
 from piq.services import ServiceError
 
 COOKIE = "ssn_session"
 DEVICE_COOKIE = "ssn_device"
 OPS_COOKIE = "ssn_ops"
+ORG_COOKIE = "ssn_org_session"
 OPS_TTL_S = 12 * 3600
 STEP_TTL_S = 3600  # how long the code page can stay open
 RATE_MAX, RATE_WINDOW_S = 30, 600  # sign-in requests per client address per window
@@ -307,7 +308,34 @@ class Prefs(BaseModel):
     login_alerts: bool | None = None
 
 
+class DeleteAccount(BaseModel):
+    confirm_username: str = Field(max_length=60)
+
+
+class TargetRoleChange(BaseModel):
+    target_role: str = Field(max_length=120)
+
+
 # --- routes -------------------------------------------------------------------------------------
+
+
+def org_admin_public(request: Request) -> dict | None:
+    token = request.cookies.get(ORG_COOKIE)
+    org_id = orgs.session_admin(token)
+    if org_id is None:
+        return None
+    try:
+        org = orgs.organization(org_id)
+    except ServiceError:
+        return None
+    return {
+        "id": org.id,
+        "org_code": org.org_code,
+        "name": org.name,
+        "org_type": org.org_type,
+        "admin_name": org.admin_name,
+        "admin_email": org.admin_email,
+    }
 
 
 def _mode() -> dict:
@@ -325,6 +353,7 @@ def me(request: Request, response: Response) -> dict:
         "student": public(sid) if sid else None,
         "mode": _mode(),
         "ops": ops_signed_in(request),
+        "orgAdmin": org_admin_public(request),
     }
 
 
@@ -448,3 +477,34 @@ def get_settings(sid: str = Depends(require_student)) -> dict:
 def save_settings(body: Prefs, sid: str = Depends(require_student)) -> dict:
     changes = {k: v for k, v in body.model_dump().items() if v is not None}
     return {"prefs": prefs.update(sid, changes), "preload_allowed": settings().preload}
+
+
+@router.delete("/account")
+def delete_account(
+    request: Request,
+    response: Response,
+    body: DeleteAccount | None = None,
+    confirm_username: str = "",
+    sid: str = Depends(require_student),
+) -> dict:
+    username_confirm = body.confirm_username if body is not None else confirm_username
+    services.delete_student(sid, username_confirm)
+    accounts.end_session(request.cookies.get(COOKIE), device(request, response))
+    token = request.cookies.get(OPS_COOKIE) or ""
+    with _lock:
+        _ops.pop(hashlib.sha256(token.encode()).hexdigest(), None)
+    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(OPS_COOKIE, path="/")
+    return {"ok": True}
+
+
+@router.post("/target-role")
+def change_target_role(
+    body: TargetRoleChange,
+    sid: str = Depends(require_student),
+) -> dict:
+    profile = services.change_target_role(sid, body.target_role)
+    return {
+        "student": public(sid),
+        "profile": profile.model_dump() if profile else None,
+    }

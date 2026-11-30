@@ -22,7 +22,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: 17 26 28; /* #111A1C */
     --surface: 26 37 40;
     --ink: 227 234 232;
@@ -38,6 +38,23 @@
     --info: 169 188 245;
     color-scheme: dark;
   }
+}
+
+:root[data-theme="dark"] {
+  --bg: 17 26 28; /* #111A1C */
+  --surface: 26 37 40;
+  --ink: 227 234 232;
+  --muted: 160 174 171;
+  --line: 100 113 110;
+  --hair: 44 56 59;
+  --primary: 31 127 134;
+  --primary-ink: 108 203 196;
+  --focus: 108 203 196;
+  --ok: 91 191 122;
+  --warn: 240 212 92;
+  --bad: 255 134 117;
+  --info: 169 188 245;
+  color-scheme: dark;
 }
 
 html,

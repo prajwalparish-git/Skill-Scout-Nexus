@@ -294,9 +294,10 @@ def onboard(
     if not resume_text.strip():
         raise ServiceError("The resume is empty.")
     lock = locked_domain(student_id)
-    if lock and syllabus.domain_of_role(target_role).id != lock.domain.id:
+    # Only enforce domain locking if strictly managed by an organization
+    if lock and lock.by and syllabus.domain_of_role(target_role).id != lock.domain.id:
         raise ServiceError(
-            f"This student's domain is locked to {lock.domain.name}: choose one of its roles."
+            f"This student's domain is managed by {lock.by}: choose one of its roles."
         )
     profile = agents.create_profile(resume_text, target_role, on_event)
     return db.save_profile(student_id, profile), profile
@@ -563,8 +564,8 @@ def instant_quiz(
     seen: list[str] = []
     if student_id:
         profile = _require_profile(student_id)
-        if topic not in syllabus.domain_of_role(profile.target_role).topics:
-            raise ServiceError(f"{topic} is not in your domain's syllabus.")
+        if topic not in syllabus.all_topics():
+            raise ServiceError(f"{topic} is not in the syllabus.")
         seen = db.asked_questions(student_id, topic)
     seed = f"{student_id or 'guest'}|{topic}|{difficulty}|{len(seen)}|{uuid.uuid4().hex}"
     questions = question_bank.draw(topic, difficulty, count, seen, seed)

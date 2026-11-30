@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { motion } from "motion/react";
-import { ArrowDown, ArrowRight } from "lucide-react";
+import { ArrowDown, ArrowRight, BookOpen } from "lucide-react";
 import type { Catalog } from "@/lib/api";
 import { SPRING } from "@/lib/site";
 import { useAuth } from "@/components/site/auth";
@@ -96,6 +97,10 @@ export function Hero({ catalog }: { catalog: Catalog | null }) {
           <a href="#how" className="btn-hair h-11 px-6 text-[15px]">
             See how it works <ArrowDown size={16} aria-hidden />
           </a>
+          <Link href="/docs" className="btn-hair group h-11 px-6 text-[15px]">
+            <BookOpen size={16} aria-hidden />
+            Documentation
+          </Link>
         </motion.div>
 
         <motion.dl

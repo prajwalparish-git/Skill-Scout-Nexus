@@ -1,0 +1,15 @@
+{
+  "name": "skill-scout-nexus-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "node ./run.ts --typecheck",
+    "unit": "node ./run.ts --unit",
+    "list": "node ./run.ts --list",
+    "test": "node ./run.ts --tier=all",
+    "test:t1": "node ./run.ts --tier=1",
+    "test:t2": "node ./run.ts --tier=2",
+    "test:t3": "node ./run.ts --tier=3",
+    "test:t4": "node ./run.ts --tier=4"
+  }
+}

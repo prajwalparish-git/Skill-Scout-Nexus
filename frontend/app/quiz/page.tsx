@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Check, Loader2, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Globe, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { get, post, qs, type Graded, type Quiz } from "@/lib/api";
 import { useCandidate } from "@/lib/candidate";
 import { domainOf, useCatalog } from "@/lib/catalog";
 import { Badge, ErrorNote, Kbd, PageHeader, Ring } from "@/components/ui";
-import { SPRING_UI } from "@/lib/site";
 
 const LEVELS = ["easy", "medium", "hard"] as const;
 const COUNTS = [5, 10, 15, 20];
@@ -16,7 +15,7 @@ const LETTERS = ["A", "B", "C", "D", "E", "F"];
 export default function QuizPage() {
   const { catalog, error: catalogError } = useCatalog();
   const { candidate } = useCandidate();
-  const [domainId, setDomainId] = useState<string>("");
+  const [selectedDomainId, setSelectedDomainId] = useState<string>("");
   const [topic, setTopic] = useState("");
   const [difficulty, setDifficulty] = useState<string>("medium");
   const [count, setCount] = useState(5);
@@ -27,16 +26,32 @@ export default function QuizPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // A candidate practises their own domain; a guest may pick any.
+  // Initialize domain from candidate target role or default domain
+  useEffect(() => {
+    if (catalog && !selectedDomainId) {
+      if (candidate?.target_role) {
+        const d = domainOf(catalog, candidate.target_role);
+        setSelectedDomainId(d.id);
+      } else if (catalog.domains.length > 0) {
+        setSelectedDomainId(catalog.domains[0].id);
+      }
+    }
+  }, [catalog, candidate, selectedDomainId]);
+
+  // Selected domain with fallback
   const domain = useMemo(() => {
     if (!catalog) return null;
-    if (candidate) return domainOf(catalog, candidate.target_role);
-    return catalog.domains.find((d) => d.id === domainId) ?? catalog.domains[0];
-  }, [catalog, candidate, domainId]);
-  const topics = (domain?.topics ?? []).filter((t) => Object.keys(t.bank).length > 0);
+    return catalog.domains.find((d) => d.id === selectedDomainId) ?? catalog.domains[0];
+  }, [catalog, selectedDomainId]);
+
+  const topics = useMemo(() => {
+    return (domain?.topics ?? []).filter((t) => Object.keys(t.bank).length > 0);
+  }, [domain]);
 
   useEffect(() => {
-    if (topics.length && !topics.some((t) => t.name === topic)) setTopic(topics[0].name);
+    if (topics.length && !topics.some((t) => t.name === topic)) {
+      setTopic(topics[0].name);
+    }
   }, [topics, topic]);
 
   const available = topics.find((t) => t.name === topic)?.bank ?? {};
@@ -82,13 +97,10 @@ export default function QuizPage() {
     }
   }
 
-  // The listener below is registered once per question, so it calls the latest submit through a
-  // ref: a stale copy would grade the answers as they were when the question appeared (an option
-  // clicked after that would count as blank), and could submit twice while one is in flight.
   const submitLatest = useRef(submit);
   submitLatest.current = () => (busy ? Promise.resolve() : submit());
 
-  // Keyboard shortcuts while a question is on screen: 1-9 or A-F pick an option, Enter advances.
+  // Keyboard shortcuts while a question is on screen
   useEffect(() => {
     if (!quiz) return;
     const q = quiz.questions[current];
@@ -112,57 +124,42 @@ export default function QuizPage() {
   }, [quiz, current, graded]);
 
   const blanks = answers.filter((a) => a === null).length;
-  const answered = answers.length - blanks;
-  // Spoken by screen readers when the quiz loads and when it is graded.
-  const announce = busy
-    ? quiz && !graded
-      ? "Grading your answers."
-      : "Loading the quiz."
-    : graded
-      ? `Quiz graded. You scored ${graded.score_pct} percent: ${graded.correct} of ${graded.total} correct. Next suggested difficulty: ${graded.next_difficulty}.`
-      : quiz
-        ? `Quiz ready: ${quiz.questions.length} ${quiz.difficulty} questions on ${quiz.topic}.`
-        : "";
 
   return (
     <>
       <PageHeader
         eyebrow="Question-bank quiz"
         title="Quiz"
-        lead={
-          candidate
-            ? "Questions from the bank for your domain, none you have answered before. Your score updates your weak topics and next week's plan."
-            : "Practise any domain as a guest; choose a profile to save scores and track weak topics."
-        }
+        lead="Questions from the bank for your domain, none you have answered before. Your score updates your weak topics and next week's plan."
       />
-      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
-        {announce}
-      </p>
+
       <ErrorNote message={catalogError} />
-      {catalog && topics.length === 0 && (
-        <p className="mb-6 text-sm text-muted">
-          No question bank is installed for this domain (data/questions/mcq_bank.csv). The Streamlit quiz still works:
-          it generates questions.
-        </p>
-      )}
 
       <section className="card mb-8" aria-label="Quiz setup">
-        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]">
-          {!candidate && (
-            <div>
-              <label className="label" htmlFor="domain">
-                Domain
-              </label>
-              <select id="domain" className="input" value={domain?.id ?? ""} onChange={(e) => setDomainId(e.target.value)}>
-                {catalog?.domains.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-          <div className={candidate ? "md:col-span-2 lg:col-span-2" : ""}>
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-[1.2fr_1.2fr_auto_auto]">
+          {/* Domain selection (Cross-target roles supported for all students) */}
+          <div>
+            <label className="label flex items-center gap-1.5" htmlFor="domain">
+              <Globe size={13} className="text-muted" /> Domain / Career Stream
+            </label>
+            <select
+              id="domain"
+              className="input"
+              value={domain?.id ?? ""}
+              onChange={(e) => {
+                setSelectedDomainId(e.target.value);
+              }}
+            >
+              {catalog?.domains.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Topic selection */}
+          <div>
             <label className="label" htmlFor="topic">
               Topic
             </label>
@@ -174,6 +171,8 @@ export default function QuizPage() {
               ))}
             </select>
           </div>
+
+          {/* Difficulty pills */}
           <fieldset>
             <legend className="label">Difficulty</legend>
             <div className="segmented">
@@ -191,6 +190,8 @@ export default function QuizPage() {
               ))}
             </div>
           </fieldset>
+
+          {/* Question count pills */}
           <fieldset>
             <legend className="label">Questions</legend>
             <div className="segmented">
@@ -202,6 +203,28 @@ export default function QuizPage() {
             </div>
           </fieldset>
         </div>
+
+        {/* Topic quick pills */}
+        {topics.length > 1 && (
+          <div className="mt-4 flex flex-wrap items-center gap-1.5 pt-2">
+            <span className="text-xs text-muted mr-1">Quick pick:</span>
+            {topics.slice(0, 8).map((t) => (
+              <button
+                key={t.name}
+                type="button"
+                onClick={() => setTopic(t.name)}
+                className={`rounded-full px-2.5 py-0.5 text-xs transition-colors ${
+                  topic === t.name
+                    ? "bg-ink font-medium text-bg"
+                    : "border border-hair text-muted hover:border-line hover:text-ink"
+                }`}
+              >
+                {t.name}
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hair pt-5">
           <button type="button" className="btn-primary" disabled={!topic || busy} aria-describedby="quiz-bank-note" onClick={() => start()}>
             {busy && !quiz ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <ArrowRight size={16} aria-hidden />}
@@ -242,30 +265,21 @@ export default function QuizPage() {
               </div>
             </div>
           ) : (
-            <div className="sticky top-[7.5rem] z-10 rounded-2xl border border-hair bg-bg/85 px-4 py-3 backdrop-blur-xl lg:top-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">
-                  {quiz.topic} · <span className="capitalize">{quiz.difficulty}</span>
-                </span>
-                <span className="font-mono text-xs tabular-nums text-muted">
-                  Question {current + 1} of {quiz.questions.length} · {answered} answered
-                </span>
-              </div>
-              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-hair" aria-hidden>
-                <motion.div
-                  className="h-full rounded-full bg-ink"
-                  animate={{ width: `${(answered / quiz.questions.length) * 100}%` }}
-                  transition={SPRING_UI}
-                />
-              </div>
+            <div className="flex items-center justify-between text-xs text-muted">
+              <span>
+                Question <span className="font-mono font-semibold text-ink">{current + 1}</span> of {quiz.questions.length}
+              </span>
+              <span>
+                {answers.filter((a) => a !== null).length} answered · {blanks} blank
+              </span>
             </div>
           )}
 
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait">
             {(() => {
+              const q = quiz.questions[current];
+              const r = graded?.review.find((x) => x.id === q.id);
               const i = current;
-              const q = quiz.questions[i];
-              const r = graded?.review[i];
               return (
                 <motion.fieldset
                   key={q.id}

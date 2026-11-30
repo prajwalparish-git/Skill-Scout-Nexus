@@ -52,7 +52,9 @@ from piq.config import (
 from piq.services import InterviewSession, ServiceError
 from server_auth import authorize, owner, require_student
 from server_auth import router as auth_router
+from server_features import router as features_router
 from server_ops import router as ops_router
+from server_org import router as org_router
 
 log = logging.getLogger("server")
 
@@ -89,11 +91,13 @@ def cors_origins() -> list[str]:
 app = FastAPI(title="Skill Scout Nexus API", version="1.0", lifespan=_lifespan)
 app.include_router(auth_router)
 app.include_router(ops_router)
+app.include_router(features_router)
+app.include_router(org_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(),
     allow_credentials=True,  # the session cookie, when the app calls the API from another origin
-    allow_methods=["GET", "POST"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type"],
     expose_headers=["Content-Disposition"],  # the PDF's file name, read by the browser
 )
@@ -101,6 +105,11 @@ app.add_middleware(
 
 @app.exception_handler(ServiceError)
 def _service_error(_: Request, e: ServiceError) -> JSONResponse:
+    return JSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.exception_handler(services.ResumeError)
+def _resume_error(_: Request, e: services.ResumeError) -> JSONResponse:
     return JSONResponse({"detail": str(e)}, status_code=400)
 
 
@@ -477,11 +486,16 @@ def _build(body: ResumeInput) -> dict:
 
 
 @app.post("/api/resume/ats")
+@app.post("/api/resume/ats-score")
 def resume_ats(body: ResumeInput) -> dict:
     """The ATS audit for the live score card (no LLM): score, keywords, verbs, degree fit."""
     res = _build(body)
     ats = resume_builder.evaluate_ats_compatibility(res, body.role_name)
-    return {"ats": asdict(ats), "summary": res["summary"], "preview": res}
+    ats_dict = asdict(ats)
+    ats_dict["ats"] = asdict(ats)
+    ats_dict["summary"] = res["summary"]
+    ats_dict["preview"] = res
+    return ats_dict
 
 
 @app.post("/api/resume/build-pdf")

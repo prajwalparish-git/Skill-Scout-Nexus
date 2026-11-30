@@ -14,14 +14,21 @@ export const SECTIONS = [
 ] as const;
 
 /** Other public pages in the top bar and the footer. */
-export const PAGES = [{ href: "/organizations", label: "For Organizations" }] as const;
+export const PAGES = [
+  { href: "/organizations", label: "For Organizations" },
+  { href: "/docs", label: "Documentation" },
+] as const;
 
 /** The tools behind sign-in. `guest` tools also work without a profile (nothing is saved). */
 export const TOOLS = [
   { href: "/resume-builder", label: "Resume builder", guest: true },
+  { href: "/scanner", label: "Resume scanner", guest: false },
   { href: "/quiz", label: "Quiz", guest: true },
   { href: "/interview", label: "Mock interview", guest: false },
   { href: "/plan", label: "Study plan", guest: false },
+  { href: "/roadmap", label: "7-day roadmap", guest: false },
+  { href: "/projects", label: "Project space", guest: false },
+  { href: "/results", label: "Results & review", guest: false },
   { href: "/dashboard", label: "Dashboard", guest: false },
 ] as const;
 

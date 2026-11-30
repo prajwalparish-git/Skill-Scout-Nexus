@@ -78,7 +78,7 @@ export default function DashboardPage() {
   if (candidateLoading)
     return (
       <>
-        <PageHeader eyebrow="Dashboard" title="Your progress, in one place" lead="Readiness, topic mastery and score trends." />
+        <PageHeader eyebrow="Dashboard" title="Your progress, in one place" lead="Topic mastery, quiz performance and study plans." />
         <Loading label="Checking your profile…" />
       </>
     );
@@ -86,7 +86,7 @@ export default function DashboardPage() {
   if (!candidate)
     return (
       <>
-        <PageHeader eyebrow="Dashboard" title="Your progress, in one place" lead="Readiness, topic mastery and score trends." />
+        <PageHeader eyebrow="Dashboard" title="Your progress, in one place" lead="Topic mastery, quiz performance and study plans." />
         <NeedsCandidate />
       </>
     );
@@ -137,13 +137,20 @@ export default function DashboardPage() {
             );
           })()}
 
-          <section aria-label="Readiness" className="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
-            <div className="card flex items-center gap-5 lg:row-span-2">
-              <Ring value={d.profile.readiness_score} label="Readiness" size={112} suffix=" out of 100" />
-              <div className="min-w-0">
-                <p className="eyebrow">Readiness for</p>
-                <p className="mt-1 font-display text-xl font-semibold tracking-tight">{d.profile.target_role}</p>
-                <p className="mt-2 text-sm text-muted">{tier(d.profile.readiness_score)}</p>
+          <section aria-label="Progress Overview" className="mt-3 grid gap-3 lg:grid-cols-[1.4fr_1fr_1fr]">
+            <div className="card flex flex-col justify-between gap-3 lg:row-span-2">
+              <div>
+                <p className="eyebrow">Target Career Track</p>
+                <p className="mt-1 font-display text-2xl font-semibold tracking-tight text-ink">{d.profile.target_role}</p>
+                <p className="mt-2 text-sm text-muted">Active domain preparation track. Practice quizzes, review mock interviews, and work on your adaptive weekly study plan.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-2">
+                <Link href="/quiz" className="btn-primary text-xs">
+                  <ListChecks size={14} /> Practice Quiz
+                </Link>
+                <Link href="/settings" className="btn-ghost text-xs">
+                  Switch Track
+                </Link>
               </div>
             </div>
             <Stat icon={ListChecks} label="Quizzes taken" value={d.quizzes_taken} />
@@ -158,16 +165,6 @@ export default function DashboardPage() {
           </section>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <section className="card" aria-labelledby="dash-readiness">
-              <h2 id="dash-readiness" className="h2">{readinessHeadline(scores)}</h2>
-              <p className="mb-4 mt-1 text-xs text-muted">Readiness out of 100 at each profile.</p>
-              <LineChart
-                ariaLabel={`Readiness by profile: ${scores.join(", ")} of 100`}
-                points={d.readiness.map((r) => ({ label: day(r.created_at), value: r.readiness_score }))}
-                unit="/100"
-              />
-            </section>
-
             <section className="card" aria-labelledby="dash-mastery">
               <h2 id="dash-mastery" className="h2">
                 {mastery[0] ? `${mastery[0].topic} needs the most work` : "Topic mastery"}
@@ -182,6 +179,16 @@ export default function DashboardPage() {
                   note: m.scores.length ? `Last scores: ${m.scores.slice(-4).map((s) => Math.round(s)).join("%, ")}%` : "No quiz yet",
                 }))}
               />
+            </section>
+
+            <section className="card" aria-labelledby="dash-accuracy">
+              <h2 id="dash-accuracy" className="h2">Overall accuracy and activity</h2>
+              <p className="mb-4 mt-1 text-xs text-muted">Recent answer accuracy and completion trends.</p>
+              <div className="flex flex-col justify-center h-48 gap-4 rounded-xl border border-hair bg-surface/30 p-6 text-center">
+                <p className="font-display text-4xl font-semibold text-ink">{accuracy !== null ? `${accuracy}%` : "—"}</p>
+                <p className="text-sm text-muted">Total answered questions: <span className="font-semibold text-ink">{d.answered.total}</span> ({d.answered.correct} correct)</p>
+                <p className="text-xs text-muted">Adaptive quizzes dynamically update your topic mastery after each completed session.</p>
+              </div>
             </section>
           </div>
 

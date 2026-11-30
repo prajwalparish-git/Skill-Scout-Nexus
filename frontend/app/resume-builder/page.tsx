@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useEffect, useId, useMemo, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Download, Loader2, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
+import { Award, Check, Download, FileUp, Loader2, Plus, Sparkles, Trash2, Wand2 } from "lucide-react";
 import { API, failure, get, post, qs, saveFile, type Ats, type Catalog, type RoleFit } from "@/lib/api";
 import { useCatalog } from "@/lib/catalog";
+import { useCandidate } from "@/lib/candidate";
 import { Badge, ErrorNote, PageHeader, Ring } from "@/components/ui";
 import { CONSENT_TEXT, SPRING_UI } from "@/lib/site";
 
@@ -28,6 +29,19 @@ type Job = {
   current: boolean;
   highlights: string;
 };
+type CertificateItem = {
+  id: number;
+  title: string;
+  kind: "Course" | "Hackathon";
+  issuer: string;
+  issued_date: string;
+  credential_id: string;
+  skills: string;
+  file_name: string;
+  on_resume: boolean;
+  created_at: string;
+};
+
 const NEW_EDU: Edu = { degree: "", specialization: "", institution: "", status: "Completed", start: "", end: "", score: "" };
 const NEW_JOB: Job = { title: "", company: "", type: "Full-time", location: "", start: "", end: "", current: false, highlights: "" };
 const JOB_TYPES = ["Full-time", "Internship", "Part-time", "Contract", "Freelance", "Apprenticeship"];
@@ -37,8 +51,6 @@ const FIT: Record<string, { state: "ok" | "info" | "warn"; text: string }> = {
   "no match": { state: "warn", text: "None of your degrees fits this role" },
 };
 
-// Three quick-start presets for a demo: real roles and real catalog data (ats_keywords,
-// sample_projects), never invented skills or projects. Contact details are an obvious placeholder.
 const SAMPLES = [
   { role: "Software Engineer", label: "Python Developer" },
   { role: "Backend Developer", label: "Java Backend" },
@@ -50,7 +62,7 @@ const STEPS = [
   ["education", "Education"],
   ["experience", "Experience"],
   ["skills", "Skills"],
-  ["projects", "Projects"],
+  ["projects", "Projects & Certs"],
 ] as const;
 
 function StepTitle({ n, children, className = "" }: { n: number; children: React.ReactNode; className?: string }) {
@@ -104,9 +116,331 @@ function Field(props: {
   );
 }
 
+/** Certificates Management Hub: Upload Course & Hackathon credentials with file attachments and auto-sync to resume */
+function CertificatesHub({ onSync }: { onSync?: () => void }) {
+  const { candidate } = useCandidate();
+  const [certs, setCerts] = useState<CertificateItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+
+  // Form state
+  const [title, setTitle] = useState("");
+  const [kind, setKind] = useState<"Course" | "Hackathon">("Course");
+  const [issuer, setIssuer] = useState("");
+  const [issuedDate, setIssuedDate] = useState("");
+  const [credentialId, setCredentialId] = useState("");
+  const [skills, setSkills] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [onResume, setOnResume] = useState(true);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const candidateId = candidate?.id;
+
+  const loadCerts = async () => {
+    if (!candidateId) return;
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/certificates/${candidateId}`);
+      if (res.ok) {
+        const data = await res.json();
+        setCerts(data);
+      }
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCerts();
+  }, [candidateId]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!candidateId) return;
+    if (!title.trim()) {
+      setError("Please provide a certificate title.");
+      return;
+    }
+    setError(null);
+    setSuccess(null);
+    setSubmitting(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("title", title.trim());
+      formData.append("kind", kind);
+      formData.append("issuer", issuer.trim());
+      formData.append("issued_date", issuedDate.trim());
+      formData.append("credential_id", credentialId.trim());
+      formData.append("skills", skills.trim());
+      formData.append("on_resume", String(onResume));
+      if (file) {
+        formData.append("file", file);
+      }
+
+      const res = await fetch(`/api/certificates/${candidateId}`, {
+        method: "POST",
+        body: formData,
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || "Failed to upload certificate");
+      }
+
+      setSuccess("Certificate uploaded and synced to your profile & resume!");
+      setTitle("");
+      setIssuer("");
+      setIssuedDate("");
+      setCredentialId("");
+      setSkills("");
+      setFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await loadCerts();
+      if (onSync) onSync();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const toggleResume = async (certId: number, current: boolean) => {
+    if (!candidateId) return;
+    try {
+      await fetch(`/api/certificates/${candidateId}/${certId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ on_resume: !current }),
+      });
+      setCerts((prev) =>
+        prev.map((c) => (c.id === certId ? { ...c, on_resume: !current } : c))
+      );
+      if (onSync) onSync();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const deleteCert = async (certId: number) => {
+    if (!candidateId) return;
+    try {
+      await fetch(`/api/certificates/${candidateId}/${certId}`, { method: "DELETE" });
+      setCerts((prev) => prev.filter((c) => c.id !== certId));
+      if (onSync) onSync();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  if (!candidate) {
+    return (
+      <div className="card text-center py-12">
+        <Award size={32} className="mx-auto text-muted mb-3" />
+        <p className="text-base font-semibold text-ink">Sign in to manage certificates</p>
+        <p className="text-sm text-muted mt-1">Upload Course & Hackathon certificates to enrich your ATS resume and skill gaps.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {/* Upload Form */}
+      <section className="card space-y-4" aria-label="Upload certificate">
+        <div className="flex items-center gap-3">
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-ink text-bg font-mono text-xs">
+            <FileUp size={16} />
+          </span>
+          <div>
+            <h2 className="font-display text-lg font-semibold">Upload Certificate or Achievement</h2>
+            <p className="text-xs text-muted">Courses, licenses, or hackathon awards. Validated skills auto-sync to your ATS Resume.</p>
+          </div>
+        </div>
+
+        {error && <ErrorNote message={error} />}
+        {success && (
+          <p className="rounded-xl border border-ok/30 bg-ok/[0.05] p-3 text-xs text-ok flex items-center gap-2">
+            <Check size={14} /> {success}
+          </p>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label className="label">Certificate / Achievement Title *</label>
+              <input
+                className="input"
+                placeholder="e.g. AWS Certified Developer / Smart India Hackathon Winner"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="label">Type *</label>
+              <select className="input" value={kind} onChange={(e) => setKind(e.target.value as "Course" | "Hackathon")}>
+                <option value="Course">Course Certificate</option>
+                <option value="Hackathon">Hackathon Achievement</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <label className="label">Issuing Platform / Organizer</label>
+              <input
+                className="input"
+                placeholder="e.g. Coursera, IEEE, MLH, AWS"
+                value={issuer}
+                onChange={(e) => setIssuer(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label">Month & Year</label>
+              <input
+                className="input"
+                placeholder="e.g. Nov 2026"
+                value={issuedDate}
+                onChange={(e) => setIssuedDate(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="label">Credential ID or URL</label>
+              <input
+                className="input"
+                placeholder="Optional ID or verification link"
+                value={credentialId}
+                onChange={(e) => setCredentialId(e.target.value)}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="label">Skills Gained (comma-separated)</label>
+            <input
+              className="input"
+              placeholder="e.g. Docker, Kubernetes, React, Python, System Design"
+              value={skills}
+              onChange={(e) => setSkills(e.target.value)}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="label">Certificate File (PDF, PNG, JPG, DOCX, TXT - max 5MB)</label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="input file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:bg-surface file:text-xs file:font-semibold"
+                accept=".pdf,.png,.jpg,.jpeg,.docx,.txt"
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
+              />
+            </div>
+            <div className="flex items-center gap-2 pt-6">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={onResume}
+                  onChange={(e) => setOnResume(e.target.checked)}
+                  className="rounded accent-ink h-4 w-4"
+                />
+                <span>Include on my ATS Resume automatically</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="pt-2">
+            <button type="submit" className="btn-primary" disabled={submitting}>
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : <FileUp size={16} />}
+              Upload Certificate &amp; Sync Resume
+            </button>
+          </div>
+        </form>
+      </section>
+
+      {/* Uploaded Certificates List */}
+      <section className="space-y-3" aria-label="Your certificates">
+        <div className="flex items-center justify-between">
+          <h3 className="font-display text-base font-semibold">Your Uploaded Certificates ({certs.length})</h3>
+          {loading && <span className="text-xs text-muted">Refreshing...</span>}
+        </div>
+
+        {certs.length === 0 ? (
+          <div className="card text-center py-8 text-sm text-muted">
+            No certificates uploaded yet. Use the form above to add your course or hackathon achievements.
+          </div>
+        ) : (
+          <div className="grid gap-3">
+            {certs.map((c) => (
+              <div key={c.id} className="card flex flex-wrap items-center justify-between gap-4">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-ink text-sm">{c.title}</span>
+                    <Badge state={c.kind === "Course" ? "info" : "ok"}>{c.kind}</Badge>
+                    {c.on_resume && <Badge state="todo">On Resume</Badge>}
+                  </div>
+                  <p className="text-xs text-muted mt-1">
+                    {[c.issuer, c.issued_date, c.credential_id].filter(Boolean).join(" · ") || "Self-verified"}
+                  </p>
+                  {c.skills && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {c.skills.split(",").map((s) => s.trim()).filter(Boolean).map((s) => (
+                        <span key={s} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted">
+                          {s}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {c.file_name && (
+                    <a
+                      href={`/api/certificates/${candidateId}/${c.id}/file`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn-ghost text-xs"
+                      title="Download uploaded file"
+                    >
+                      <Download size={14} /> Download
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => toggleResume(c.id, c.on_resume)}
+                    className="btn-ghost text-xs"
+                    title={c.on_resume ? "Remove from ATS resume" : "Add to ATS resume"}
+                  >
+                    {c.on_resume ? "Remove from resume" : "Add to resume"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deleteCert(c.id)}
+                    className="btn-ghost text-xs text-bad hover:bg-bad/10"
+                    title="Delete certificate"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function Builder() {
   const params = useSearchParams();
   const { catalog, error: catalogError } = useCatalog();
+  const { candidate } = useCandidate();
+  const [activeTab, setActiveTab] = useState<"builder" | "certificates">("builder");
+
   const [domainId, setDomainId] = useState(params.get("domain") ?? "cs");
   const [role, setRole] = useState(params.get("role") ?? "");
   const [contact, setContact] = useState({ full_name: "", email: "", phone: "", location: "", linkedin_url: "", github_url: "" });
@@ -116,15 +450,34 @@ function Builder() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [project, setProject] = useState({ title: "", tech: "", desc: "" });
   const [certs, setCerts] = useState("");
+  const [syncedCerts, setSyncedCerts] = useState<string[]>([]);
   const [ats, setAts] = useState<Ats | null>(null);
   const [fits, setFits] = useState<RoleFit[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [pdfDone, setPdfDone] = useState(false);
-  const [raw, setRaw] = useState("");
-  const [polished, setPolished] = useState("");
-  const [polishBusy, setPolishBusy] = useState(false);
-  const [polishConsent, setPolishConsent] = useState(false);
+
+  // Sync uploaded certificates from backend
+  const loadSyncedCerts = async () => {
+    if (!candidate?.id) return;
+    try {
+      const res = await fetch(`/api/certificates/${candidate.id}`);
+      if (res.ok) {
+        const list: CertificateItem[] = await res.json();
+        setSyncedCerts(
+          list
+            .filter((c) => c.on_resume)
+            .map((c) => `${c.title} (${c.issuer ? `${c.issuer}, ` : ""}${c.issued_date || "Certified"})`)
+        );
+      }
+    } catch {
+      // fallback
+    }
+  };
+
+  useEffect(() => {
+    loadSyncedCerts();
+  }, [candidate?.id]);
 
   const domain = catalog?.domains.find((d) => d.id === domainId) ?? catalog?.domains[0];
   const roleInfo = domain?.roles.find((r) => r.name === role) ?? domain?.roles[0];
@@ -138,29 +491,28 @@ function Builder() {
       role_name: roleInfo?.name ?? "",
       skills: [...skills, ...extraSkills.split(",").map((s) => s.trim()).filter(Boolean)],
       education,
-      experience: jobs,
+      experience: jobs.map((j) => ({
+        ...j,
+        highlights: j.highlights.split("\n").map((h) => h.trim()).filter(Boolean),
+      })),
       project_title: project.title,
       project_tech: project.tech,
       project_desc: project.desc,
-      certifications: certs.split("\n").map((c) => c.trim()).filter(Boolean),
+      certifications: [
+        ...syncedCerts,
+        ...certs.split("\n").map((c) => c.trim()).filter(Boolean),
+      ],
     }),
-    [contact, roleInfo, skills, extraSkills, education, jobs, project, certs],
+    [contact, roleInfo, skills, extraSkills, education, jobs, project, certs, syncedCerts],
   );
 
-  // Live ATS score: the local audit, debounced so typing never waits on it. A reply for an older
-  // version of the form is dropped, so a slow one cannot overwrite a newer score.
   useEffect(() => {
     if (!body.role_name) return;
     let current = true;
     const t = setTimeout(() => {
-      post<{ ats: Ats }>("/api/resume/ats", body).then(
-        (r) => {
-          if (!current) return;
-          setAts(r.ats);
-          setError(null);
-        },
-        (e: Error) => current && setError(e.message),
-      );
+      post<Ats>("/api/resume/ats-score", body)
+        .then((a) => current && setAts(a))
+        .catch((e: Error) => current && setError(e.message));
     }, 250);
     return () => {
       current = false;
@@ -168,20 +520,16 @@ function Builder() {
     };
   }, [body]);
 
-  // Roles the first degree qualifies for.
   const first = education[0];
   useEffect(() => {
-    if (!first?.degree) {
-      setFits([]);
-      return;
-    }
+    if (!first?.degree) return;
     let current = true;
     const t = setTimeout(() => {
       get<RoleFit[]>(`/api/roles-for-degree?${qs({ degree: first.degree, specialization: first.specialization, status: first.status })}`).then(
         (f) => current && setFits(f),
         () => current && setFits([]),
       );
-    }, 250);
+    }, 200);
     return () => {
       current = false;
       clearTimeout(t);
@@ -193,36 +541,22 @@ function Builder() {
     setPdfDone(false);
     setError(null);
     try {
-      const res = await fetch(`${API}/api/resume/build-pdf`, {
+      const res = await fetch(`${API}/api/resume/download-pdf`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
       if (!res.ok) throw await failure(res);
-      saveFile(await res.blob(), res.headers.get("content-disposition"), "resume.pdf");
+      const blob = await res.blob();
+      saveFile(blob, res.headers.get("content-disposition"), `${(contact.full_name || "resume").toLowerCase().replace(/\s+/g, "-")}-ats.pdf`);
       setPdfDone(true);
     } catch (e) {
-      setError(e instanceof TypeError ? "Cannot reach the server. Is the API running?" : (e as Error).message);
+      setError((e as Error).message);
     } finally {
       setPdfBusy(false);
     }
   }
 
-  async function polish() {
-    setPolishBusy(true);
-    setError(null);
-    try {
-      setPolished((await post<{ bullet: string }>("/api/resume/enhance-bullet", { text: raw, role: body.role_name })).bullet);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setPolishBusy(false);
-    }
-  }
-
-  // Fills every section from a real role in the catalog, for an instant demo. Contact and
-  // education are an obvious placeholder; skills and the project come straight from the role's
-  // own ats_keywords and sample_projects, so the ATS score that follows reflects real data.
   function loadSample(roleName: string, c: Catalog) {
     const found = c.domains.flatMap((d) => d.roles.map((r) => ({ domainId: d.id, role: r }))).find((x) => x.role.name === roleName);
     if (!found) return;
@@ -233,349 +567,337 @@ function Builder() {
     setRole(r.name);
     setContact({
       full_name: "Demo Candidate",
-      email: "demo.candidate@example.com",
-      phone: "",
+      email: "demo@example.com",
+      phone: "+91 98765 43210",
       location: "Bengaluru, India",
-      linkedin_url: "",
-      github_url: "",
+      linkedin_url: "https://linkedin.com/in/democandidate",
+      github_url: "https://github.com/democandidate",
     });
-    setEducation([{ degree, specialization: "Computer Science", institution: "Demo Institute of Technology", status: "Pursuing", start: "2023", end: "2027", score: "8.5" }]);
-    setJobs([]);
     setSkills(r.ats_keywords.slice(0, 8));
     setExtraSkills("");
-    setProject(sample ? { title: sample.title, tech: sample.tech, desc: sample.bullets.join("\n") } : { title: "", tech: "", desc: "" });
+    setEducation([
+      {
+        degree,
+        specialization: "Computer Science",
+        institution: "National Institute of Technology",
+        status: "Completed",
+        start: "2022",
+        end: "2026",
+        score: "8.6 CGPA",
+      },
+    ]);
+    setJobs([]);
+    setProject({
+      title: sample?.title ?? "Demo project",
+      tech: sample?.tech ?? "Python, React, SQLite",
+      desc: sample?.bullets?.join(" ") ?? "Built an end-to-end service with clean telemetry.",
+    });
     setCerts("");
   }
 
-  const setEdu = (i: number, patch: Partial<Edu>) => setEducation((l) => l.map((e, k) => (k === i ? { ...e, ...patch } : e)));
-  const setJob = (i: number, patch: Partial<Job>) => setJobs((l) => l.map((e, k) => (k === i ? { ...e, ...patch } : e)));
   const score = ats?.score ?? 0;
-  const scoreState = score >= 80 ? "ok" : score >= 60 ? "warn" : "bad";
 
   return (
     <>
       <PageHeader
-        eyebrow="ATS resume builder"
-        title="Resume builder"
-        lead="Your own details as a single-column, ATS-friendly resume. The score updates as you type, from a local audit; only the bullet polish uses AI, and it never invents numbers."
+        eyebrow="Resume & Skills Hub"
+        title="ATS Resume Builder & Certificates"
+        lead="Build an ATS-optimized resume for your target role, upload Course & Hackathon certificates, and track matched keywords."
       />
-      <ErrorNote message={catalogError} />
 
-      <div className="grid gap-6 lg:grid-cols-[1fr_18rem]">
-        <div className="min-w-0 space-y-6">
-          <nav aria-label="Resume sections" className="sticky top-[7.5rem] z-10 -mx-1 overflow-x-auto rounded-full border border-hair bg-bg/85 p-1 backdrop-blur-xl lg:top-4">
-            <ol className="flex min-w-max gap-1">
-              {STEPS.map(([id, label], i) => (
-                <li key={id}>
-                  <a href={`#${id}`} className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-muted hover:bg-surface hover:text-ink">
-                    <span className="font-mono text-[11px]">{i + 1}</span> {label}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </nav>
-          {catalog && (
-            <section className="card" aria-label="Quick start">
-              <h2 className="flex items-center gap-2 text-sm font-semibold">
-                <Wand2 size={15} aria-hidden /> Try a sample resume
-              </h2>
-              <p className="mt-1 text-sm text-muted">
-                Fills every section below with a real role, its own keywords and a sample project from the catalog, for an instant demo.
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {SAMPLES.map((s) => (
-                  <button key={s.role} type="button" className="btn-ghost" onClick={() => loadSample(s.role, catalog)}>
-                    {s.label}
-                  </button>
-                ))}
+      {/* Tabs */}
+      <div className="mb-6 flex border-b border-hair">
+        <button
+          type="button"
+          onClick={() => setActiveTab("builder")}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "builder"
+              ? "border-ink text-ink font-semibold"
+              : "border-transparent text-muted hover:text-ink"
+          }`}
+        >
+          <span>ATS Resume Builder</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("certificates")}
+          className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
+            activeTab === "certificates"
+              ? "border-ink text-ink font-semibold"
+              : "border-transparent text-muted hover:text-ink"
+          }`}
+        >
+          <Award size={15} />
+          <span>Certificates (Courses &amp; Hackathons)</span>
+          {syncedCerts.length > 0 && (
+            <span className="rounded-full bg-surface px-1.5 py-0.2 font-mono text-[10px] text-muted">
+              {syncedCerts.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === "certificates" ? (
+        <CertificatesHub onSync={loadSyncedCerts} />
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[1fr_320px]">
+          <div className="space-y-6">
+            <ErrorNote message={catalogError} />
+
+            {catalog && (
+              <div className="card surface-light" aria-label="Demo presets">
+                <p className="eyebrow">Demo quick-start</p>
+                <p className="mt-1 text-sm text-muted">
+                  Fills every section below with a real role, its own keywords and a sample project from the catalog.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {SAMPLES.map((s) => (
+                    <button key={s.role} type="button" className="btn-ghost" onClick={() => loadSample(s.role, catalog)}>
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <section className="card grid gap-4 sm:grid-cols-2" aria-label="Target role">
+              <Labeled label="Career domain">
+                {(id) => (
+                  <select id={id} className="input" value={domain?.id ?? ""} onChange={(e) => setDomainId(e.target.value)}>
+                    {catalog?.domains.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Labeled>
+              <Labeled label="Target role">
+                {(id) => (
+                  <select id={id} className="input" value={roleInfo?.name ?? ""} onChange={(e) => setRole(e.target.value)}>
+                    {domain?.roles.map((r) => (
+                      <option key={r.name} value={r.name}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Labeled>
+              {roleInfo && (
+                <p className="text-sm text-muted sm:col-span-2">
+                  {roleInfo.description} <span className="text-ink">Usual background: {roleInfo.recommended_degree}.</span>
+                </p>
+              )}
+            </section>
+
+            {/* 1. Contact */}
+            <section id="contact" className="card scroll-mt-40 space-y-4" aria-label="Contact">
+              <StepTitle n={1}>Contact</StepTitle>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Full name *" value={contact.full_name} onChange={(v) => setContact({ ...contact, full_name: v })} required />
+                <Field label="Email" type="email" value={contact.email} onChange={(v) => setContact({ ...contact, email: v })} />
+                <Field label="Phone" value={contact.phone} onChange={(v) => setContact({ ...contact, phone: v })} />
+                <Field label="Location" value={contact.location} onChange={(v) => setContact({ ...contact, location: v })} />
+                <Field label="LinkedIn URL" value={contact.linkedin_url} onChange={(v) => setContact({ ...contact, linkedin_url: v })} />
+                <Field label="GitHub URL" value={contact.github_url} onChange={(v) => setContact({ ...contact, github_url: v })} />
               </div>
             </section>
-          )}
 
-          <section className="card grid gap-4 sm:grid-cols-2" aria-label="Target role">
-            <Labeled label="Career domain">{(id) => (<select id={id} className="input" value={domain?.id ?? ""} onChange={(e) => setDomainId(e.target.value)}>
-                {catalog?.domains.map((d) => (
-                  <option key={d.id} value={d.id}>{d.name}</option>
-                ))}
-              </select>)}</Labeled>
-            <Labeled label="Target role">{(id) => (<select id={id} className="input" value={roleInfo?.name ?? ""} onChange={(e) => setRole(e.target.value)}>
-                {domain?.roles.map((r) => (
-                  <option key={r.name} value={r.name}>{r.name}</option>
-                ))}
-              </select>)}</Labeled>
-            {roleInfo && (
-              <p className="text-sm text-muted sm:col-span-2">
-                {roleInfo.description} <span className="text-ink">Usual background: {roleInfo.recommended_degree}.</span>
-              </p>
-            )}
-          </section>
-
-          <section id="contact" className="card scroll-mt-40" aria-label="Contact details">
-            <StepTitle n={1} className="mb-1">Contact details</StepTitle>
-            <p className="mb-4 text-sm text-muted">
-              Only your name and email are needed. Everything here stays on this page and is printed on your PDF; the
-              server builds the file and keeps nothing.
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Full name *" required autoComplete="name" value={contact.full_name} onChange={(v) => setContact({ ...contact, full_name: v })} />
-              <Field label="Email *" type="email" required autoComplete="email" value={contact.email} onChange={(v) => setContact({ ...contact, email: v })} placeholder="you@example.com" />
-              <Field label="Phone (optional)" autoComplete="tel" value={contact.phone} onChange={(v) => setContact({ ...contact, phone: v })} placeholder="+91 ..." />
-              <Field label="City (optional)" autoComplete="address-level2" value={contact.location} onChange={(v) => setContact({ ...contact, location: v })} />
-              <Field label="LinkedIn or portfolio (optional)" value={contact.linkedin_url} onChange={(v) => setContact({ ...contact, linkedin_url: v })} />
-              <Field label="GitHub (optional)" value={contact.github_url} onChange={(v) => setContact({ ...contact, github_url: v })} />
-            </div>
-          </section>
-
-          <section id="education" className="card scroll-mt-40" aria-label="Education">
-            <div className="mb-4 flex items-center justify-between gap-2">
+            {/* 2. Education */}
+            <section id="education" className="card scroll-mt-40 space-y-4" aria-label="Education">
               <StepTitle n={2}>Education</StepTitle>
-              <button type="button" className="btn-ghost" disabled={education.length >= 6} onClick={() => setEducation((l) => [...l, { ...NEW_EDU }])}>
-                <Plus size={16} aria-hidden /> Add qualification
-              </button>
-            </div>
-            <p className="mb-4 text-sm text-muted">Highest first. Mark a degree in progress as Pursuing with its expected year.</p>
-            <div className="space-y-4">
               {education.map((e, i) => (
-                <div key={i} className="grid gap-3 rounded-2xl border border-hair bg-surface/40 p-4 sm:grid-cols-6">
-                  <Labeled className="sm:col-span-2" label="Qualification">{(id) => (<select id={id} className="input" value={e.degree} onChange={(x) => setEdu(i, { degree: x.target.value })}>
-                      <option value="">Choose a qualification</option>
-                      {catalog?.degrees.map((d) => (
-                        <option key={d.code} value={d.code}>{d.name}</option>
-                      ))}
-                    </select>)}</Labeled>
-                  <div className="sm:col-span-2">
-                    <Field label="Specialisation or branch" value={e.specialization} onChange={(v) => setEdu(i, { specialization: v })} />
-                  </div>
-                  <Labeled className="sm:col-span-2" label="Status">{(id) => (<select id={id} className="input" value={e.status} onChange={(x) => setEdu(i, { status: x.target.value })}>
-                      {(catalog?.statuses ?? ["Completed", "Pursuing"]).map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>)}</Labeled>
-                  <div className="sm:col-span-3">
-                    <Field label="College, university or school" value={e.institution} onChange={(v) => setEdu(i, { institution: v })} />
-                  </div>
-                  <Field label="Start year" value={e.start} onChange={(v) => setEdu(i, { start: v })} placeholder="2022" />
-                  <Field label="End year" value={e.end} onChange={(v) => setEdu(i, { end: v })} placeholder="2026" />
-                  <Field label="CGPA or %" value={e.score} onChange={(v) => setEdu(i, { score: v })} />
+                <div key={i} className="grid gap-3 rounded-xl border border-hair p-4 sm:grid-cols-3">
+                  <Labeled label="Degree">
+                    {(id) => (
+                      <select id={id} className="input" value={e.degree} onChange={(ev) => setEducation((arr) => arr.map((x, k) => (k === i ? { ...x, degree: ev.target.value } : x)))}>
+                        <option value="">Select degree</option>
+                        {catalog?.degrees.map((d) => (
+                          <option key={d.code} value={d.code}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </Labeled>
+                  <Field label="Specialization" value={e.specialization} onChange={(v) => setEducation((arr) => arr.map((x, k) => (k === i ? { ...x, specialization: v } : x)))} />
+                  <Field label="Institution" value={e.institution} onChange={(v) => setEducation((arr) => arr.map((x, k) => (k === i ? { ...x, institution: v } : x)))} />
+                  <Labeled label="Status">
+                    {(id) => (
+                      <select id={id} className="input" value={e.status} onChange={(ev) => setEducation((arr) => arr.map((x, k) => (k === i ? { ...x, status: ev.target.value } : x)))}>
+                        <option value="Completed">Completed</option>
+                        <option value="Pursuing">Pursuing</option>
+                      </select>
+                    )}
+                  </Labeled>
+                  <Field label="Score / CGPA" value={e.score} onChange={(v) => setEducation((arr) => arr.map((x, k) => (k === i ? { ...x, score: v } : x)))} />
                   {education.length > 1 && (
-                    <button type="button" className="btn-ghost self-end sm:col-span-6 sm:justify-self-end" onClick={() => setEducation((l) => l.filter((_, k) => k !== i))}>
-                      <Trash2 size={16} aria-hidden /> Remove qualification {i + 1}
-                    </button>
+                    <div className="flex items-end">
+                      <button type="button" className="btn-ghost text-xs text-bad" onClick={() => setEducation((arr) => arr.filter((_, k) => k !== i))}>
+                        <Trash2 size={14} /> Remove
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}
-            </div>
-            {fits.length > 0 && (
-              <details className="mt-4 text-sm">
-                <summary className="cursor-pointer text-primary-ink">
-                  {fits.length} roles fit your first qualification
-                </summary>
-                <ul className="mt-2 grid gap-1 sm:grid-cols-2">
-                  {fits.map((f) => (
-                    <li key={f.role}>
-                      <button
-                        type="button"
-                        className="text-left hover:underline"
-                        onClick={() => {
-                          setDomainId(f.domain_id);
-                          setRole(f.role);
-                        }}
-                      >
-                        {f.role}
-                      </button>{" "}
-                      {f.eligible_now ? <Badge state="ok">Now</Badge> : <Badge state="info">On completion</Badge>}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </section>
-
-          <section id="experience" className="card scroll-mt-40" aria-label="Work experience">
-            <div className="mb-4 flex items-center justify-between gap-2">
-              <StepTitle n={3}>Work experience</StepTitle>
-              <button type="button" className="btn-ghost" disabled={jobs.length >= 8} onClick={() => setJobs((l) => [...l, { ...NEW_JOB }])}>
-                <Plus size={16} aria-hidden /> Add job or internship
+              <button type="button" className="btn-ghost text-xs" onClick={() => setEducation([...education, { ...NEW_EDU }])}>
+                <Plus size={14} /> Add qualification
               </button>
-            </div>
-            {jobs.length === 0 && <p className="text-sm text-muted">None listed. Years of experience are computed from the dates you add.</p>}
-            <div className="space-y-4">
+            </section>
+
+            {/* 3. Experience */}
+            <section id="experience" className="card scroll-mt-40 space-y-4" aria-label="Experience">
+              <StepTitle n={3}>Experience</StepTitle>
               {jobs.map((j, i) => (
-                <div key={i} className="grid gap-3 rounded-2xl border border-hair bg-surface/40 p-4 sm:grid-cols-6">
-                  <div className="sm:col-span-2"><Field label="Job title" value={j.title} onChange={(v) => setJob(i, { title: v })} /></div>
-                  <div className="sm:col-span-2"><Field label="Company" value={j.company} onChange={(v) => setJob(i, { company: v })} /></div>
-                  <Labeled className="sm:col-span-2" label="Type">{(id) => (<select id={id} className="input" value={j.type} onChange={(x) => setJob(i, { type: x.target.value })}>
-                      {JOB_TYPES.map((t) => (<option key={t}>{t}</option>))}
-                    </select>)}</Labeled>
-                  <div className="sm:col-span-2"><Field label="Location" value={j.location} onChange={(v) => setJob(i, { location: v })} /></div>
-                  <Field label="Start" value={j.start} onChange={(v) => setJob(i, { start: v })} placeholder="Jun 2024" />
-                  <Field label="End" value={j.current ? "" : j.end} onChange={(v) => setJob(i, { end: v })} placeholder="May 2025" />
-                  <label className="flex items-center gap-2 self-end pb-2 text-sm sm:col-span-2">
-                    <input type="checkbox" checked={j.current} onChange={(x) => setJob(i, { current: x.target.checked })} />
-                    I work here now
-                  </label>
-                  <Labeled className="sm:col-span-6" label="What you did and what it achieved (one bullet per line)">{(id) => (<textarea id={id} className="input min-h-24" value={j.highlights} onChange={(x) => setJob(i, { highlights: x.target.value })} />)}</Labeled>
-                  <button type="button" className="btn-ghost sm:col-span-6 sm:justify-self-end" onClick={() => setJobs((l) => l.filter((_, k) => k !== i))}>
-                    <Trash2 size={16} aria-hidden /> Remove job {i + 1}
+                <div key={i} className="space-y-3 rounded-xl border border-hair p-4">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Job title" value={j.title} onChange={(v) => setJobs((arr) => arr.map((x, k) => (k === i ? { ...x, title: v } : x)))} />
+                    <Field label="Company" value={j.company} onChange={(v) => setJobs((arr) => arr.map((x, k) => (k === i ? { ...x, company: v } : x)))} />
+                  </div>
+                  <Labeled label="Highlights (one per line)">
+                    {(id) => (
+                      <textarea
+                        id={id}
+                        className="input min-h-20"
+                        value={j.highlights}
+                        onChange={(e) => setJobs((arr) => arr.map((x, k) => (k === i ? { ...x, highlights: e.target.value } : x)))}
+                      />
+                    )}
+                  </Labeled>
+                  <button type="button" className="btn-ghost text-xs text-bad" onClick={() => setJobs((arr) => arr.filter((_, k) => k !== i))}>
+                    <Trash2 size={14} /> Remove role
                   </button>
                 </div>
               ))}
-            </div>
-          </section>
+              <button type="button" className="btn-ghost text-xs" onClick={() => setJobs([...jobs, { ...NEW_JOB }])}>
+                <Plus size={14} /> Add experience
+              </button>
+            </section>
 
-          <section id="skills" className="card scroll-mt-40" aria-label="Skills">
-            <StepTitle n={4} className="mb-2">Skills</StepTitle>
-            <p className="mb-3 text-sm text-muted">Keywords recruiters scan for in this role. Pick only those you can show.</p>
-            <div className="flex flex-wrap gap-2">
-              {roleInfo?.ats_keywords.map((k) => {
-                const on = skills.includes(k);
-                return (
-                  <button
-                    key={k}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setSkills((s) => (on ? s.filter((x) => x !== k) : [...s, k]))}
-                    className={`chip ${on ? "border-primary bg-primary text-white" : "border-line text-ink hover:bg-surface"}`}
-                  >
+            {/* 4. Skills */}
+            <section id="skills" className="card scroll-mt-40 space-y-4" aria-label="Skills">
+              <StepTitle n={4}>Skills</StepTitle>
+              <p className="text-xs text-muted">Keywords recruiters scan for in this role. Pick those you can show.</p>
+              <div className="flex flex-wrap gap-1.5">
+                {roleInfo?.ats_keywords.map((k) => {
+                  const on = skills.includes(k);
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSkills((s) => (on ? s.filter((x) => x !== k) : [...s, k]))}
+                      className={`rounded-full px-2.5 py-1 text-xs transition-colors ${
+                        on ? "bg-ink text-bg font-semibold" : "border border-hair text-muted hover:text-ink hover:border-line"
+                      }`}
+                    >
+                      {k}
+                    </button>
+                  );
+                })}
+              </div>
+              <Field label="Additional skills (comma-separated)" value={extraSkills} onChange={setExtraSkills} placeholder="e.g. AWS, Docker, GraphQL" />
+            </section>
+
+            {/* 5. Projects & Certifications */}
+            <section id="projects" className="card scroll-mt-40 space-y-4" aria-label="Projects and certifications">
+              <StepTitle n={5}>Projects and Certifications</StepTitle>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Project title" value={project.title} onChange={(v) => setProject({ ...project, title: v })} />
+                <Field label="Technologies used" value={project.tech} onChange={(v) => setProject({ ...project, tech: v })} />
+              </div>
+              <Labeled label="Project description">
+                {(id) => (
+                  <textarea
+                    id={id}
+                    className="input min-h-16"
+                    value={project.desc}
+                    onChange={(e) => setProject({ ...project, desc: e.target.value })}
+                  />
+                )}
+              </Labeled>
+
+              {syncedCerts.length > 0 && (
+                <div className="rounded-xl border border-hair bg-surface/40 p-3">
+                  <p className="text-xs font-semibold text-ink flex items-center gap-1.5">
+                    <Award size={14} className="text-primary-ink" /> Synced from Certificates tab ({syncedCerts.length})
+                  </p>
+                  <ul className="mt-1.5 space-y-1 text-xs text-muted">
+                    {syncedCerts.map((c, i) => (
+                      <li key={i} className="flex items-center gap-1.5">
+                        <Check size={12} className="text-ok" /> {c}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <Labeled label="Additional certifications (one per line)">
+                {(id) => (
+                  <textarea
+                    id={id}
+                    className="input min-h-16"
+                    value={certs}
+                    placeholder="e.g. AWS Solutions Architect&#10;Google Data Analytics Professional Certificate"
+                    onChange={(e) => setCerts(e.target.value)}
+                  />
+                )}
+              </Labeled>
+            </section>
+          </div>
+
+          {/* ATS Score & Action Panel */}
+          <aside className="space-y-4">
+            <section className="card sticky top-24" aria-label="ATS score">
+              <p className="eyebrow">ATS match</p>
+              <div className="mt-2 flex items-center gap-4">
+                <Ring value={score} label="Score" suffix=" out of 100" size={88} />
+                <div className="min-w-0">
+                  <p className="font-display text-2xl font-semibold">{score} / 100</p>
+                  <p className="text-xs text-muted">
+                    {score >= 80 ? "Strong match" : score >= 60 ? "Fair match" : "Weak match"}
+                  </p>
+                </div>
+              </div>
+
+              <h3 className="mt-4 text-xs font-semibold text-muted uppercase tracking-wider">
+                Keywords found ({ats?.matched_keywords.length ?? 0})
+              </h3>
+              <div className="mt-1 flex flex-wrap gap-1">
+                {ats?.matched_keywords.map((k) => (
+                  <Badge key={k} state="ok">
                     {k}
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-4">
-              <Field label="Other skills (comma-separated)" value={extraSkills} onChange={setExtraSkills} />
-            </div>
-          </section>
+                  </Badge>
+                ))}
+              </div>
 
-          <section id="projects" className="card scroll-mt-40 space-y-4" aria-label="Projects and certifications">
-            <StepTitle n={5}>Project and certifications</StepTitle>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Project title" value={project.title} onChange={(v) => setProject({ ...project, title: v })} />
-              <Field label="Tools and technologies" value={project.tech} onChange={(v) => setProject({ ...project, tech: v })} />
-            </div>
-            <Labeled label="What you built and its result (one bullet per line)">{(id) => (<textarea id={id} className="input min-h-24" value={project.desc} onChange={(e) => setProject({ ...project, desc: e.target.value })} />)}</Labeled>
-            <Labeled label="Certifications (one per line)">{(id) => (<textarea id={id} className="input min-h-16" value={certs} onChange={(e) => setCerts(e.target.value)} />)}</Labeled>
-          </section>
+              {!!ats?.missing_keywords.length && (
+                <>
+                  <h3 className="mt-3 text-xs font-semibold text-muted uppercase tracking-wider">
+                    Missing Keywords ({ats.missing_keywords.length})
+                  </h3>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {ats.missing_keywords.slice(0, 8).map((k) => (
+                      <Badge key={k} state="todo">
+                        {k}
+                      </Badge>
+                    ))}
+                  </div>
+                </>
+              )}
 
-          <section className="card" aria-label="Polish a bullet">
-            <h2 className="flex items-center gap-2 font-semibold">
-              <Sparkles size={16} aria-hidden /> Polish a bullet
-            </h2>
-            <p className="mt-1 text-sm text-muted">
-              Rewrites one line as “Accomplished X, measured by Y, by doing Z”. It keeps only your numbers; where a
-              measure is missing it writes [metric] for you to fill in.
-            </p>
-            <label htmlFor="polish-bullet" className="label mt-3">
-              Your bullet to polish
-            </label>
-            <textarea id="polish-bullet" className="input min-h-16" maxLength={400} value={raw} onChange={(e) => setRaw(e.target.value)} placeholder="made the app load faster by caching" />
-            <label className="mt-3 flex cursor-pointer items-start gap-2.5 text-sm">
-              <input
-                type="checkbox"
-                checked={polishConsent}
-                onChange={(e) => setPolishConsent(e.target.checked)}
-                className="mt-0.5 h-4 w-4 shrink-0 accent-[rgb(var(--primary))]"
-              />
-              <span>
-                {CONSENT_TEXT}{" "}
-                <a href="/privacy" className="font-medium text-primary-ink underline underline-offset-2">
-                  Privacy Policy
-                </a>
-              </span>
-            </label>
-            <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
-                className="btn-primary"
-                disabled={polishBusy || raw.trim().length < 5 || !polishConsent}
-                onClick={polish}
+                className="btn-primary mt-6 w-full"
+                disabled={pdfBusy || !contact.full_name}
+                onClick={downloadPdf}
               >
-                {polishBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Sparkles size={16} aria-hidden />}
-                Polish this bullet with AI
+                {pdfBusy ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                Download Resume PDF
               </button>
-              {polished && (
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setProject((p) => ({ ...p, desc: p.desc ? `${p.desc}\n${polished}` : polished }))}
-                >
-                  Add to project bullets
-                </button>
-              )}
-            </div>
-            <div aria-live="polite">{polished && <p className="mt-3 rounded-lg bg-surface px-3 py-2 text-sm">{polished}</p>}</div>
-          </section>
+            </section>
+          </aside>
         </div>
-
-        <aside className="lg:sticky lg:top-6 lg:self-start">
-          <section className="card" aria-label="ATS check">
-            {/* One short sentence is announced when the score settles, not the whole card on every keystroke. */}
-            <p role="status" aria-live="polite" className="sr-only">
-              ATS match {score} out of 100: {score >= 80 ? "strong" : score >= 60 ? "fair" : "weak"} match.
-            </p>
-            <div className="flex items-center gap-4">
-              <Ring value={score} label="ATS match" suffix=" out of 100" size={84} />
-              <div>
-                <h2 className="eyebrow">ATS match</h2>
-                <p className="mt-1 text-sm text-muted">Updates as you type, from a local audit.</p>
-              </div>
-            </div>
-            <motion.div className="mt-3 flex flex-wrap gap-2" key={scoreState} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING_UI}>
-              <Badge state={scoreState}>{score >= 80 ? "Strong match" : score >= 60 ? "Fair match" : "Weak match"}</Badge>
-              {ats?.degree_fit && FIT[ats.degree_fit] && <Badge state={FIT[ats.degree_fit].state}>{FIT[ats.degree_fit].text}</Badge>}
-            </motion.div>
-            <p className="mt-3 text-xs text-muted">
-              Action verbs: {ats?.action_verbs_count ?? 0} · Numbers in bullets: {ats?.has_metrics ? "yes" : "none"}
-            </p>
-            <h3 className="mt-4 text-sm font-semibold">Keywords found ({ats?.matched_keywords.length ?? 0})</h3>
-            <div className="mt-1 flex flex-wrap gap-1">
-              <AnimatePresence>
-                {ats?.matched_keywords.map((k, i) => (
-                  <motion.span key={k} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ ...SPRING_UI, delay: Math.min(i, 10) * 0.02 }}>
-                    <Badge state="ok">{k}</Badge>
-                  </motion.span>
-                ))}
-              </AnimatePresence>
-            </div>
-            {!!ats?.missing_keywords.length && (
-              <>
-                <h3 className="mt-3 text-sm font-semibold">Not on the resume</h3>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  <AnimatePresence>
-                    {ats.missing_keywords.slice(0, 10).map((k, i) => (
-                      <motion.span key={k} layout initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ ...SPRING_UI, delay: i * 0.02 }}>
-                        <Badge state="todo">{k}</Badge>
-                      </motion.span>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              </>
-            )}
-            <ul className="mt-4 space-y-2 text-sm text-muted">
-              {ats?.suggestions.map((s) => (<li key={s}>{s}</li>))}
-            </ul>
-            <button
-              type="button"
-              className="btn-primary mt-4 w-full"
-              disabled={pdfBusy || !contact.full_name}
-              aria-describedby={!contact.full_name ? "pdf-hint" : undefined}
-              onClick={downloadPdf}
-            >
-              {pdfBusy ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Download size={16} aria-hidden />}
-              Download resume as PDF
-            </button>
-            {!contact.full_name && (
-              <p id="pdf-hint" className="mt-2 text-xs text-muted">
-                Add your name to download.
-              </p>
-            )}
-            <p role="status" aria-live="polite" className="sr-only">
-              {pdfBusy ? "Building your PDF." : pdfDone ? "Your resume PDF was downloaded." : ""}
-            </p>
-          </section>
-          <ErrorNote message={error} />
-        </aside>
-      </div>
+      )}
     </>
   );
 }

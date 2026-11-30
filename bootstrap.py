@@ -296,7 +296,7 @@ if [ ! -f .env ]; then
   echo "No .env found: running in mock mode. Copy .env.example to .env to configure." >&2
 fi
 case "${1:-app}" in
-  app)   shift 2>/dev/null || true; exec "$PY" -m streamlit run app.py "$@" ;;
+  app)   cd frontend && npm run dev ;;
   api)   exec "$PY" -m uvicorn server:app --port 8000 ;;
   test)  exec "$PY" -m pytest -q ;;
   check) exec "$PY" -m scripts.check_models ;;
@@ -320,7 +320,7 @@ if (-not (Test-Path -LiteralPath ".env")) {
     Write-Host $Note -ForegroundColor Yellow
 }
 switch ($Command) {
-    "app"   { & $Py -m streamlit run app.py }
+    "app"   { Set-Location -Path (Join-Path $PSScriptRoot "frontend"); npm run dev }
     "api"   { & $Py -m uvicorn server:app --port 8000 }
     "test"  { & $Py -m pytest -q }
     "check" { & $Py -m scripts.check_models }

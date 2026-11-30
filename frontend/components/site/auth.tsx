@@ -8,7 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ArrowRight, Loader2, MailCheck, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Loader2, MailCheck, X } from "lucide-react";
 import { get, post, type Catalog, type Student } from "@/lib/api";
 import { useCandidate } from "@/lib/candidate";
 import { SPRING, isGuestTool } from "@/lib/site";
@@ -144,6 +144,7 @@ function Submit({ busy, children }: { busy: boolean; children: React.ReactNode }
 function SignInForm({ onAnswer, onRecover }: { onAnswer: (a: Answer) => void; onRecover: () => void }) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const { busy, error, run } = useAction();
   return (
     <form
@@ -163,14 +164,25 @@ function SignInForm({ onAnswer, onRecover }: { onAnswer: (a: Answer) => void; on
         />
       </Field>
       <Field label="Password">
-        <input
-          className="input"
-          type="password"
-          autoComplete="current-password"
-          required
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+        <div className="relative">
+          <input
+            className="input pr-10"
+            type={showPw ? "text" : "password"}
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            onClick={() => setShowPw((v) => !v)}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+            aria-label={showPw ? "Hide password" : "Show password"}
+            title={showPw ? "Hide password" : "Show password"}
+          >
+            {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
+          </button>
+        </div>
       </Field>
       <Problem message={error} />
       <Submit busy={busy}>Continue</Submit>
@@ -371,7 +383,7 @@ const TITLES: Record<Mode, string> = {
   recover: "Recover your account",
 };
 
-function AuthDialog({
+export function AuthDialog({
   mode,
   next,
   setMode,

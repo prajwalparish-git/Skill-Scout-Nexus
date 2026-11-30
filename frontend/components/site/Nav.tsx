@@ -48,18 +48,18 @@ export function SiteNav() {
           scrolled ? "shadow-[0_8px_30px_-12px_rgb(var(--ink)/0.25)]" : ""
         }`}
       >
-        <Link href="/" className="mr-2 rounded-lg text-ink" aria-label="Skill Scout Nexus, home">
+        <Link href="/" className="mr-2 rounded-lg text-ink shrink-0" aria-label="Skill Scout Nexus, home">
           <Brand height={14} />
         </Link>
 
-        <ul className="hidden flex-1 items-center justify-center md:flex" onMouseLeave={() => setHovered(null)}>
+        <ul className="hidden flex-1 items-center justify-center lg:flex gap-0.5 xl:gap-1" onMouseLeave={() => setHovered(null)}>
           {SECTIONS.map((s) => (
-            <li key={s.hash}>
+            <li key={s.hash} className="shrink-0">
               <a
                 href={href(s.hash)}
                 onMouseEnter={() => setHovered(s.hash)}
                 onFocus={() => setHovered(s.hash)}
-                className="relative block rounded-full px-3.5 py-1.5 text-sm text-muted transition-colors hover:text-ink"
+                className="relative block rounded-full px-2.5 py-1.5 xl:px-3.5 text-xs xl:text-sm whitespace-nowrap text-muted transition-colors hover:text-ink"
               >
                 {hovered === s.hash && (
                   <motion.span layoutId="nav-hover" className="absolute inset-0 -z-10 rounded-full bg-ink/[0.06]" transition={SPRING} />
@@ -69,13 +69,13 @@ export function SiteNav() {
             </li>
           ))}
           {PAGES.map((pg) => (
-            <li key={pg.href}>
+            <li key={pg.href} className="shrink-0">
               <Link
                 href={pg.href}
                 aria-current={path === pg.href ? "page" : undefined}
                 onMouseEnter={() => setHovered(pg.href)}
                 onFocus={() => setHovered(pg.href)}
-                className={`relative block rounded-full px-3.5 py-1.5 text-sm transition-colors hover:text-ink ${
+                className={`relative block rounded-full px-2.5 py-1.5 xl:px-3.5 text-xs xl:text-sm whitespace-nowrap transition-colors hover:text-ink ${
                   path === pg.href ? "font-medium text-ink" : "text-muted"
                 }`}
               >
@@ -88,18 +88,18 @@ export function SiteNav() {
           ))}
         </ul>
 
-        <div className="ml-auto hidden items-center gap-1.5 md:flex">
+        <div className="ml-auto hidden items-center gap-1.5 lg:flex shrink-0">
           {loading ? null : candidate ? (
-            <Link href="/dashboard" className="btn-ink group">
+            <Link href="/dashboard" className="btn-ink group text-xs xl:text-sm whitespace-nowrap">
               Open dashboard
               <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
             </Link>
           ) : (
             <>
-              <button type="button" className="btn rounded-full px-3.5 text-ink hover:bg-ink/[0.06]" onClick={() => open("signin")}>
+              <button type="button" className="btn rounded-full px-3 text-xs xl:text-sm text-ink hover:bg-ink/[0.06] whitespace-nowrap" onClick={() => open("signin")}>
                 Sign in
               </button>
-              <button type="button" className="btn-ink group" onClick={() => open("signup")}>
+              <button type="button" className="btn-ink group text-xs xl:text-sm whitespace-nowrap" onClick={() => open("signup")}>
                 Get started
                 <ArrowRight size={15} className="transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden />
               </button>
@@ -110,7 +110,7 @@ export function SiteNav() {
         <button
           ref={toggle}
           type="button"
-          className="ml-auto rounded-full p-2.5 text-ink hover:bg-ink/[0.06] md:hidden"
+          className="ml-auto rounded-full p-2.5 text-ink hover:bg-ink/[0.06] lg:hidden"
           aria-expanded={menu}
           aria-controls="mobile-menu"
           aria-label={menu ? "Close navigation menu" : "Open navigation menu"}

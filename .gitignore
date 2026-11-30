@@ -70,3 +70,11 @@ desktop.ini
 
 # --- Personal to-do / scratch notes ----------------------------------------------------------------
 /test.html
+
+# --- Streamlit legacy application (migrated to Next.js; kept locally, untracked) --------------------
+.streamlit/
+app.py
+views/
+static/app.css
+static/index.html
+
